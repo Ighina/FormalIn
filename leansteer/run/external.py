@@ -12,7 +12,7 @@ from typing import Optional
 import numpy as np
 
 from leansteer.data.external import load_external
-from leansteer.data.faithform import extract_statement
+from leansteer.data.faithform import extract_statement, prompt_inputs
 from leansteer.experiment import Run
 from leansteer.models.backend import HFBackend
 from leansteer.run.collect import collect_steps, get_backend
@@ -44,7 +44,7 @@ def run_ext_generate(cfg: dict, name: str, model: str, backend: Optional[HFBacke
     todo = df[~df.uid.isin(done)].reset_index(drop=True)
     log.info("[%s/%s] autoformalizing %d steps (%d already done)", name, model, len(todo), len(done))
     if len(todo):
-        prompts = [backend.prompt(s) for s in todo.step_content]
+        prompts = [backend.prompt(s) for s in prompt_inputs(todo, cfg)]
         outs = _generate_all(backend, prompts, [], int(sc["batch_size"]), int(sc["max_new_tokens"]), f"ext {name} {model}")
         with open(out, "a") as f:
             for r, g in zip(todo.itertuples(), outs):

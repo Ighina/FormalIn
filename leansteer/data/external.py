@@ -118,6 +118,50 @@ def load_minif2f(path: Optional[Path] = None, tag: str = "m2f") -> pd.DataFrame:
     return out
 
 
+def prm800k_prefixes(path: Optional[Path] = None, last: int = 6) -> dict:
+    """(problem_id, node_id) -> the solution's previously chosen steps (at most
+    ``last``), i.e. the premises a PRM800K step was written after."""
+    path = path or EXT_ROOT / "prm800k" / "phase2_test.jsonl"
+    out = {}
+    for line in path.read_text().splitlines():
+        r = json.loads(line)
+        pid = _pid(r["question"]["problem"])
+        chosen: list = []
+        for i, s in enumerate(r["label"]["steps"]):
+            for j, _ in enumerate(s["completions"]):
+                out.setdefault((pid, f"step_{i}_{j}"), list(chosen[-last:]))
+            idx = s.get("chosen_completion")
+            if idx is not None and idx < len(s["completions"]):
+                t = (s["completions"][idx].get("text") or "").strip()
+                if t:
+                    chosen.append(t)
+    return out
+
+
+def add_context(df: pd.DataFrame, name: str, max_chars: int = 3500) -> pd.DataFrame:
+    """``context`` / ``informal`` columns in the benchmark's format.  PRM800K
+    steps get the problem statement plus the previously chosen solution steps
+    (oldest steps dropped to stay under the benchmark's prompt cap); miniF2F
+    and Lean-Workbook statements are self-contained, so their prompt is the
+    bare statement, as the benchmark does for parentless nodes."""
+    from leansteer.data.faithform import contextualize
+    df = df.copy()
+    if name.startswith("prm800k"):
+        pre = prm800k_prefixes()
+        ctxs = []
+        for r in df.itertuples():
+            steps = [" ".join(t.split()) for t in pre.get((r.problem_id, r.node_id), [])]
+            ctx = [" ".join(str(r.problem).split())] + steps
+            while len(ctx) > 1 and len(contextualize(r.step_content, ctx)) > max_chars:
+                ctx.pop(1)
+            ctxs.append(ctx)
+        df["context"] = ctxs
+    else:
+        df["context"] = [[] for _ in range(len(df))]
+    df["informal"] = [contextualize(s, c) for s, c in zip(df.step_content, df.context)]
+    return df
+
+
 def load_external(name: str, cfg: dict) -> pd.DataFrame:
     ec = cfg["external"]
     if name == "prm800k":
@@ -132,4 +176,7 @@ def load_external(name: str, cfg: dict) -> pd.DataFrame:
         raise ValueError(name)
     if cfg.get("limit"):
         df = df.sample(min(int(cfg["limit"]), len(df)), random_state=0).reset_index(drop=True)
+    from leansteer.data.faithform import use_context
+    if use_context(cfg):
+        df = add_context(df, name)
     return df
