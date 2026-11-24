@@ -300,3 +300,49 @@ class HFBackend:
                 h.remove()
         gen = out[:, Lp:]
         return [self.tok.decode(g, skip_special_tokens=True) for g in gen]
+
+    # ------------------------------------------------------------------ scored / sampled generation
+    @torch.no_grad()
+    def generate_scored(self, prompts: Sequence[str], max_new_tokens: int = 1024) -> List[dict]:
+        """Greedy decoding that also returns, per generated token, the log-probability of the chosen
+        (arg-max) token and the entropy of the next-token distribution.  Per row:
+        ``{"text", "ids" (generated ids up to and including EOS), "logprob" [n], "entropy" [n]}``."""
+        from transformers import LogitsProcessor, LogitsProcessorList
+
+        class _Rec(LogitsProcessor):
+            def __init__(self):
+                self.lp, self.ent = [], []
+
+            def __call__(self, input_ids, scores):
+                lp = torch.log_softmax(scores.float(), dim=-1)
+                self.lp.append(lp.max(-1).values.cpu()); self.ent.append((-(lp.exp() * lp).sum(-1)).cpu())
+                return scores
+        rec = _Rec()
+        enc = [self.encode(p) for p in prompts]
+        ids, mask, Lp = self._pad(enc)
+        out = self.model.generate(
+            input_ids=ids.to(self.device), attention_mask=mask.to(self.device), max_new_tokens=max_new_tokens,
+            do_sample=False, num_beams=1, pad_token_id=self.tok.pad_token_id, eos_token_id=self.eos_ids,
+            temperature=None, top_p=None, top_k=None, logits_processor=LogitsProcessorList([rec]))
+        gen = out[:, Lp:].cpu()
+        LP = torch.stack(rec.lp, dim=1).numpy(); EN = torch.stack(rec.ent, dim=1).numpy()   # [B, T]
+        eos = set(self.eos_ids); res = []
+        for b in range(gen.shape[0]):
+            row = gen[b].tolist()
+            n = next((i + 1 for i, t in enumerate(row) if t in eos), len(row))
+            n = min(n, LP.shape[1])
+            res.append({"text": self.tok.decode(row[:n], skip_special_tokens=True), "ids": row[:n],
+                        "logprob": LP[b, :n].astype(np.float32), "entropy": EN[b, :n].astype(np.float32)})
+        return res
+
+    @torch.no_grad()
+    def sample(self, prompts: Sequence[str], k: int, max_new_tokens: int = 1024, temperature: float = 0.6, top_p: float = 0.95) -> List[List[str]]:
+        """``k`` sampled continuations per prompt (no interventions)."""
+        enc = [self.encode(p) for p in prompts]
+        ids, mask, Lp = self._pad(enc)
+        out = self.model.generate(
+            input_ids=ids.to(self.device), attention_mask=mask.to(self.device), max_new_tokens=max_new_tokens,
+            do_sample=True, temperature=temperature, top_p=top_p, top_k=None, num_return_sequences=k,
+            pad_token_id=self.tok.pad_token_id, eos_token_id=self.eos_ids)
+        texts = [self.tok.decode(g, skip_special_tokens=True) for g in out[:, Lp:]]
+        return [texts[i * k:(i + 1) * k] for i in range(len(prompts))]

@@ -8,7 +8,7 @@ PYV=/home/iacopog/miniconda3/envs/bmuq/bin/python
 export HF_HUB_OFFLINE=1 PYTHONPATH=. PATH=$HOME/.elan/bin:$PATH OMP_NUM_THREADS=8
 CFG=configs/context.yaml; UTIL=${1:-0.3}
 R=/scratch/users/iacopog/leansteer/runs/af_ctx; V1=/scratch/users/iacopog/leansteer/runs/af_v1
-MODELS="goedel kimina herald stepfun"
+MODELS=${MODELS:-"goedel kimina herald stepfun"}
 for M in $MODELS; do until [ -f $R/GPU_DONE_$M ]; do sleep 300; done; done
 G="--models $MODELS --set prove.gpu_memory_utilization=$UTIL"; W="--models $MODELS --set prove.lean_workers=32"
 $PYV -m leansteer.cli prove-gen -c $CFG $G;        $PY -m leansteer.cli prove-verify -c $CFG $W

@@ -277,6 +277,22 @@ def prover_tokenizer_dir() -> Path:
     return d
 
 
+def read_candidates(d: Path) -> List[dict]:
+    """All prover responses in ``d`` (the main file and any shard files); a (key, kind) seen twice keeps the first."""
+    out, seen = [], set()
+    for p in sorted(d.glob("candidates*.jsonl")):
+        for l in p.read_text().splitlines():
+            if not l.strip():
+                continue
+            try:
+                r = json.loads(l)
+            except json.JSONDecodeError:
+                continue   # a line cut off by a killed worker
+            if (r["key"], r["kind"]) not in seen:
+                seen.add((r["key"], r["kind"])); out.append(r)
+    return out
+
+
 def run_prove_gen(cfg: dict, which: str = "steer") -> Path:
     run = Run(cfg)
     pc = dict(cfg["prove"])
@@ -291,10 +307,10 @@ def run_prove_gen(cfg: dict, which: str = "steer") -> Path:
         log.info("%d generations -> %d unique statements", len(rows), len(stmts))
     else:
         stmts = json.loads((d / "statements.json").read_text())
-    cand_path = d / "candidates.jsonl"
-    done = set()
-    if cand_path.exists():
-        done = {(r["key"], r["kind"]) for r in map(json.loads, cand_path.read_text().splitlines())}
+    # a sharded worker appends to its own file (two processes appending to one file can interleave partial lines);
+    # every reader takes all candidates*.jsonl files
+    cand_path = d / ("candidates.shard%sof%s.jsonl" % tuple(str(pc["shard"]).split("/")) if pc.get("shard") else "candidates.jsonl")
+    done = {(r["key"], r["kind"]) for r in read_candidates(d)}
     jobs = []
     for s in stmts.values():
         if (s["key"], "dir") not in done:
@@ -302,8 +318,10 @@ def run_prove_gen(cfg: dict, which: str = "steer") -> Path:
         if s["negation"] and (s["key"], "neg") not in done:
             jobs.append((s["key"], "neg", prover_prompt("Negation: it is not the case that " + s["nl"], s["negation"])))
     if pc.get("shard"):   # "k/n": this worker takes every n-th pending prompt starting at k-1 (disjoint, resumable)
+        # stable shards (hash of the prompt key), so workers started at different times never overlap
+        import hashlib
         k, n = (int(x) for x in str(pc["shard"]).split("/"))
-        jobs = jobs[k - 1::n]
+        jobs = [j for j in jobs if int(hashlib.sha1(f"{j[0]}|{j[1]}".encode()).hexdigest(), 16) % n == k - 1]
     if cfg.get("limit"):
         jobs = jobs[: int(cfg["limit"])]
     log.info("%d prover prompts to run with %s (n=%d samples each, shard %s)", len(jobs), prover, pc["n_samples"], pc.get("shard") or "1/1")
@@ -361,7 +379,7 @@ def run_prove_verify(cfg: dict, which: str = "steer") -> Path:
         pc.update(cfg["relabel"])
     d = prover_dir(run, which, pc.get("prover", "deepseek"))
     stmts = json.loads((d / "statements.json").read_text())
-    cands = [json.loads(l) for l in (d / "candidates.jsonl").read_text().splitlines() if l.strip()]
+    cands = read_candidates(d)
     ver_path = d / "verified.json"
     verified: Dict[str, dict] = json.loads(ver_path.read_text()) if ver_path.exists() else {}
     workers, timeout, batch = int(pc["lean_workers"]), int(lc["timeout"]), int(pc["lean_batch"])

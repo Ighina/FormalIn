@@ -14,7 +14,7 @@ import yaml
 from leansteer import config  # noqa: F401
 from leansteer.experiment import load_config
 
-STAGES = ("data", "download", "collect", "collect-tf", "probe", "probe-tf", "steer", "prove-gen", "prove-verify",
+STAGES = ("ext-syc", "ext-signals", "rescore", "judge-prep", "holdout-syc", "selectivity", "abstain-heads", "holdout-gen", "holdout-eval", "patch", "patch-eval", "data", "download", "collect", "collect-tf", "probe", "probe-tf", "steer", "prove-gen", "prove-verify",
           "controls", "uncertainty", "abstain", "modernbert-tf", "transfer", "ext-collect", "ext-generate", "ext-prove-gen", "ext-prove-verify", "ext-eval", "steer-variant", "prove-variant-gen", "prove-variant-verify", "collect-heads", "probe-heads", "steer-heads", "prove-heads-gen", "prove-heads-verify", "baselines", "modernbert", "relabel-select", "relabel-gen", "relabel-verify", "relabel-eval", "report", "all")
 
 
@@ -128,6 +128,44 @@ def main(argv=None) -> int:
             from leansteer.analysis.abstain import run_abstain
             for m in cfg["models"]:
                 run_abstain(cfg, m)
+        elif stage == "abstain-heads":
+            from leansteer.analysis.abstain import run_abstain_heads
+            for m in cfg["models"]:
+                run_abstain_heads(cfg, m)
+        elif stage == "selectivity":
+            from leansteer.analysis.selectivity import run_selectivity
+            print(run_selectivity(cfg))
+        elif stage == "holdout-gen":
+            from leansteer.run.holdout import run_holdout_gen
+            for m in cfg["models"]:
+                run_holdout_gen(cfg, m)
+        elif stage == "holdout-eval":
+            from leansteer.analysis.holdout_eval import run_holdout_eval
+            print(run_holdout_eval(cfg))
+        elif stage == "ext-syc":
+            from leansteer.analysis.holdout_eval import run_ext_sycophancy
+            print(run_ext_sycophancy(cfg, args.ext))
+        elif stage == "ext-signals":
+            from leansteer.run.holdout import run_ext_signals
+            for m in cfg["models"]:
+                run_ext_signals(cfg, args.ext, m)
+        elif stage == "rescore":
+            from leansteer.run.holdout import NAME as _HN, run_rescore
+            for m in cfg["models"]:
+                run_rescore(cfg, m, args.ext or _HN)
+        elif stage == "judge-prep":
+            from leansteer.analysis.holdout_eval import run_judge_prep
+            print(run_judge_prep(cfg))
+        elif stage == "holdout-syc":
+            from leansteer.analysis.holdout_eval import run_holdout_sycophancy
+            print(run_holdout_sycophancy(cfg))
+        elif stage == "patch":
+            from leansteer.run.patch import run_patch
+            for m in cfg["models"]:
+                run_patch(cfg, m)
+        elif stage == "patch-eval":
+            from leansteer.run.patch import run_patch_eval
+            print(run_patch_eval(cfg))
         elif stage == "uncertainty":
             from leansteer.analysis.uncertainty import run_uncertainty
             for m in cfg["models"]:

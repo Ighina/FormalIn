@@ -43,15 +43,21 @@ log = logging.getLogger(__name__)
 
 
 def _seed_from_base(run: Run, model: str, task: str, name: str, rows: pd.DataFrame) -> None:
+    """Copy the unsteered (alpha = 0) generations of the base steering run for every selected row the variant's
+    file does not have yet (a later, larger selection tops the file up)."""
     gen_path = run.steer_dir(model, task, name) / "generations.jsonl"
     base_path = run.steer_dir(model, task) / "generations.jsonl"
-    if not gen_path.exists() and base_path.exists():
-        keep = set(rows.uid)
-        with open(gen_path, "w") as f:
-            for line in base_path.read_text().splitlines():
-                g = json.loads(line)
-                if g["alpha"] == 0.0 and g["uid"] in keep:
-                    f.write(line + "\n")
+    if not base_path.exists():
+        return
+    keep = set(rows.uid)
+    have = set()
+    if gen_path.exists():
+        have = {g["uid"] for g in map(json.loads, gen_path.read_text().splitlines()) if g["alpha"] == 0.0}
+    with open(gen_path, "a") as f:
+        for line in base_path.read_text().splitlines():
+            g = json.loads(line)
+            if g["alpha"] == 0.0 and g["uid"] in keep and g["uid"] not in have:
+                f.write(line + "\n"); have.add(g["uid"])
 
 
 def _layers_for(spec: dict, n_layers: int, selected: int) -> List[int]:

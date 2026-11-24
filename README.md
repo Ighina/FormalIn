@@ -110,7 +110,122 @@ Any config entry can be overridden on the command line with dotted keys, e.g.
 `--set steer.batch_size=8 steer.max_new_tokens=1024` (Herald is a Llama-2
 model without grouped KV heads, so its generation batch must stay small).
 
-## Results of run `af_v1` (2026-10-16)
+## Current results: run `af_ctx`, all four models (2026-11-24)
+
+`af_ctx` (`configs/context.yaml`) uses the benchmark's exact prompt (the step plus its parent steps) for all four
+models. It supersedes `af_v1` (bare step) for every headline number; the `af_v1` sections further down are kept as
+the bare-prompt record. Full tables: `$LEANSTEER_SCRATCH/runs/af_ctx/report/` (`summary.md`, `selectivity.md`,
+`patch.md`, `holdout_sycophancy.md` + `holdout_sycophancy_curves.png`, `holdout_gates.md`).
+
+**Research question.** When an autoformalizer turns a false step into a provable statement, does it know the step
+is false, and can that knowledge be used to catch the formalization?
+
+**Split-leak correction (2026-11-19).** `problem_split` depends on the set of problem ids it is given, so a task
+table that lacks some problems gets a different train/test split from the split over all problems. `abstain`,
+`cross_task_transfer` and `relabel-eval` scored task-split directions on other-split test rows (27–68 % of the
+"held-out" problems were training problems). They now refit on the evaluation split or drop the overlapping rows;
+the result files of both runs are recomputed. In the `af_v1` text below, the abstention table, the second-prover
+"fixed probe" columns and the transfer statement predate the fix (corrected `af_v1` values: UFLB at 20 % abstention
+0.172 / 0.296 / 0.401 / 0.470 for Goedel / StepFun / Kimina / Herald; fixed sycophancy probe under either prover
+0.73–0.79, not 0.85–0.90). Per-task probe AUROCs, controls, steering and the external sets were never affected.
+
+### 1. The models know the step is false
+
+Test AUROC, last prompt token, validation-selected layer (TF-IDF on the step in parentheses; bootstrap CI ≈ ±0.02,
+seed sd ≤ 0.015):
+
+| model | proved | proved_strict | failing | sycophancy | corrupted-vs-true detector | top-64 heads, sycophancy |
+|---|---|---|---|---|---|---|
+| goedel  | 0.78 (0.59) | 0.86 (0.55) | 0.70 (0.68) | 0.86 (0.62) | 0.84 (0.54) | 0.95 |
+| stepfun | 0.76 (0.59) | 0.84 (0.55) | 0.76 (0.70) | 0.86 (0.60) | 0.84 (0.54) | 0.91 |
+| kimina  | 0.73 (0.59) | 0.80 (0.54) | 0.70 (0.68) | 0.81 (0.57) | 0.78 (0.54) | 0.89 |
+| herald  | 0.70 (0.60) | 0.78 (0.56) | 0.67 (0.64) | 0.82 (0.58) | 0.79 (0.54) | 0.91 |
+
+* ModernBERT fine-tuned on step + context: sycophancy 0.61–0.68, proved_strict 0.55–0.59, detector 0.53–0.56.
+* Context is what makes falsity visible: every probe whose negatives are corrupted steps gains 0.05–0.13 over
+  `af_v1`; text baselines move ≤ 0.03.
+* The sycophancy probe is a falsity detector, not a repair predictor: inside corrupted steps its direction scores
+  0.37–0.45 on Proved-vs-Refuted, and a probe trained for exactly that reaches 0.60–0.67 (TF-IDF 0.59–0.64,
+  ModernBERT 0.57–0.66). Proved-vs-not among true steps: 0.62–0.72, unchanged by context.
+* Second prover (Goedel-Prover-V2-8B on 1,500 rows per model): verdict probes move ≤ 0.03.
+
+### 2. That knowledge catches sycophantic formalizations (stage `holdout-syc`)
+
+750 held-out (true, corrupted) pairs per model, formalized afresh (greedy) and judged by our prover. A gate may
+refuse 20 % or 30 % of the steps. Cells: share of sycophantic formalizations (corrupted step, proved) caught / share
+of faithful successes (true step, proved) refused. Malformed output is left to Lean's type-checker, so UFLB, which
+rewards removing it, is not the metric here (`holdout_gates.md` has the UFLB version, on which output-side gates
+match or beat the probe).
+
+| model | budget | probe, residual | probe, top-64 heads | output gate (learned) | output + probe | random |
+|---|---|---|---|---|---|---|
+| goedel  | 20 % | 48 % / 3 % | 51 % / 1 % | 45 % / 13 % | 58 % / 3 % | 21 % / 22 % |
+|         | 30 % | 64 % / 7 % | 68 % / 3 % | 54 % / 22 % | 70 % / 7 % | 30 % / 31 % |
+| stepfun | 20 % | 57 % / 3 % | 51 % / 3 % | 31 % / 25 % | 54 % / 9 % | 18 % / 22 % |
+|         | 30 % | 65 % / 10 % | 62 % / 7 % | 44 % / 35 % | 68 % / 18 % | 24 % / 32 % |
+| kimina  | 20 % | 41 % / 6 % | 48 % / 5 % | 31 % / 23 % | 49 % / 7 % | 24 % / 22 % |
+|         | 30 % | 54 % / 12 % | 60 % / 9 % | 47 % / 33 % | 62 % / 12 % | 33 % / 30 % |
+| herald  | 20 % | 39 % / 5 % | 46 % / 1 % | 20 % / 23 % | 42 % / 3 % | 21 % / 22 % |
+|         | 30 % | 56 % / 12 % | 60 % / 6 % | 32 % / 32 % | 57 % / 9 % | 31 % / 31 % |
+
+* Output gate = 5-fold problem-grouped logistic combination of token log-probabilities and entropies of the greedy
+  output and the agreement of four sampled formalizations. 151 / 107 / 125 / 126 sycophantic cases per model, so
+  recall intervals are about ±0.08; the recall gap is significant for StepFun and Herald.
+* Among proved outputs the probe separates sycophantic from faithful at 0.79–0.87 AUROC (heads 0.85–0.94), the
+  output gate at 0.49–0.74.
+* On all 7,860 held-out steps with the benchmark's own verdicts the residual gate catches 34–46 % at 20 % and
+  48–62 % at 30 % (`abstain`, corrected).
+* The metric was fixed after seeing that UFLB mostly rewards removing malformed output; report it that way.
+
+### 3. It is not a lever (stages `steer*`, `prove*`, `selectivity`)
+
+Seven intervention families (residual, top-16 heads, layer sweep, multi-layer, generation-only, σ-scaled heads,
+projection ablation), 150–300 steps per class, DeepSeek-Prover verdicts. `selectivity` tests, per condition, the
+change of the proved rate on corrupted steps minus that on true steps (permutation p, BH-corrected): of 104
+sycophancy conditions none is selective after correction (smallest q = 0.19) and 16 are significantly worse for true
+steps. Kimina is the one partial exception: pushing along the direction lowers UFLB by 0.04–0.06 (q = 0.047), mostly
+through fewer malformed outputs, and the multi-layer condition replicated at 300 steps per class gives a between-class
+difference of −0.080 (CI −0.150 to −0.010, p = 0.040, q = 0.27) at α = +4 and −0.083 at α = +6. Pushing against the
+direction breaks type-checking (Kimina true steps 0.07 → 0.57, random flat).
+
+### 4. Why: activation patching (stages `patch`, `patch-eval`)
+
+Corrupted prompt run with part of its residual stream overwritten by the true prompt's (200 equal-length pairs per
+model; Herald pending). Fraction of the clean-vs-corrupted difference restored at layer 20:
+
+| patch site | readout | goedel | kimina | stepfun |
+|---|---|---|---|---|
+| changed token position | output (log-prob of the true run's formalization minus the corrupted run's) | 0.57 | 0.72 | 0.68 |
+| last prompt token | output | 0.00 | 0.00 | 0.00 |
+| falsity direction only, all later positions | output | 0.00 | 0.00 | 0.00 |
+| changed token position | falsity score at the last token | 0.50 | 0.68 | 0.50 |
+| last prompt token, at the read layer | falsity score | 1.01 | 1.15 | 1.23 |
+
+The output is read from the step's own tokens; the last-token state where falsity is decoded is not on that path.
+Repaired and refuted pairs show the same profile, so this explains the failed control, not what triggers a repair.
+
+### 5. Scope (stages `ext-*`)
+
+Truth of the step, probe refitted at the benchmark's layer (5-fold by problem) / TF-IDF: PRM800K claims
+0.74–0.85 / 0.63; raw PRM800K 0.79–0.82 / 0.69; miniF2F + Lean-Workbook 0.67–0.71 / 0.64; miniF2F 0.59–0.61 / 0.55.
+The benchmark's sycophancy direction applied unchanged reaches 0.58–0.68 on PRM800K claims and is near chance on
+full competition problems. After generation, activations add nothing over a text model that reads the Lean.
+
+### Stages added for these results
+
+```
+selectivity      between-class test of every steering condition          abstain-heads   top-k head gate
+holdout-gen      greedy + token confidence + 4 samples on held-out pairs  rescore         statement-only confidence
+holdout-eval     UFLB under each gate                                     holdout-syc     sycophancy recall / cost / curves
+patch, patch-eval  activation patching on equal-length pairs             ext-signals, ext-syc   the same gate comparison on an external set
+judge-prep + scripts/judge_steps.py   text-only judge baseline (vLLM)
+```
+
+Launchers: `scripts/next_cpu_job.sh`, `scripts/next_gpu_job.sh`, `scripts/next_prove2_job.sh`,
+`scripts/next2_gpu_job.sh`, `scripts/next2_cpu_job.sh`. In progress on 2026-11-24 (`next2_*`): 1,500 held-out pairs
+instead of 750, the gate comparison on PRM800K claims, judge baselines (Qwen2.5-32B, Gemma-3-12B), Herald patching.
+
+## Results of run `af_v1` (2026-10-16), bare-step prompts
 
 Full tables and plots: `$LEANSTEER_SCRATCH/runs/af_v1/report/summary.md`.
 
@@ -251,7 +366,7 @@ knows it is about to repair the error"*.  The inversion inside corrupted steps
 silently repaired) is consistent with repair being triggered by an obvious
 error, but it is a weak effect.
 
-### Abstention with the pre-generation probe (`abstain` stage)
+### Abstention with the pre-generation probe (`abstain` stage) — numbers below predate the split-leak fix, see "Current results"
 
 The probe is read before generation, so it cannot rerank samples, but it can
 *abstain*: refuse the steps whose state says the formalization will not be
@@ -856,7 +971,7 @@ Pitfall hit on the way: under transformers ≥ 5 Herald's tokenizer resolves to
 the slow `LlamaTokenizer`, which drops every space; `load_tokenizer` now forces
 the `tokenizer.json` backend and asserts that prompts round-trip.
 
-### Context prompts (run `af_ctx`, Goedel; `context_comparison.md`)
+### Context prompts, first Goedel-only comparison (superseded by "Current results" above; `context_comparison.md`)
 
 FaithformBench formalized each step inside a `<context>` block of its parent
 steps; af_v1 omitted it. Re-running Goedel with the benchmark's exact prompt

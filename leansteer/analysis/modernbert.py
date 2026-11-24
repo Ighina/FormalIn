@@ -16,7 +16,7 @@ import torch
 from sklearn.metrics import roc_auc_score
 
 from leansteer import config  # noqa: F401
-from leansteer.data.faithform import build_task, load_af, problem_split
+from leansteer.data.faithform import build_task, load_af, problem_split, use_context
 from leansteer.experiment import Run, write_json
 
 log = logging.getLogger(__name__)
@@ -37,6 +37,7 @@ def train_eval(train_text, train_y, val_text, val_y, test_text, test_y, cfg_mb: 
     from transformers import AutoModelForSequenceClassification, AutoTokenizer
     torch.manual_seed(seed); rng = np.random.default_rng(seed)
     tok = AutoTokenizer.from_pretrained(ENCODER)
+    tok.truncation_side = cfg_mb.get("truncation_side", "right")
     model = AutoModelForSequenceClassification.from_pretrained(ENCODER, num_labels=1).to(device)
     epochs, bs, lr, max_len = int(cfg_mb["epochs"]), int(cfg_mb["batch_size"]), float(cfg_mb["lr"]), int(cfg_mb["max_length"])
     steps = epochs * ((len(train_text) + bs - 1) // bs)
@@ -82,6 +83,11 @@ def run_modernbert(cfg: dict, model: str, tasks: Optional[list] = None, inputs: 
     if inputs == "step_statement":
         df = df[~df.is_perturbed].copy()
         df["text"] = df.step_content + " ||| " + df.statement.fillna("(no theorem)")
+    elif use_context(cfg):
+        # the same text the autoformalizer read: parent steps, then the step.  The step is at the end, so long
+        # contexts are truncated from the left.
+        df["text"] = df.informal
+        mb = {**mb, "truncation_side": "left", "max_length": max(int(mb["max_length"]), int(mb.get("context_max_length", 512)))}
     else:
         df["text"] = df.step_content
     out_dir = run.model_dir(model) / ("modernbert" if inputs == "step" else "modernbert_tf"); out_dir.mkdir(exist_ok=True)

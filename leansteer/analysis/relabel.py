@@ -127,15 +127,22 @@ def run_relabel_eval(cfg: dict):
             H = np.asarray(X[idx[o], li_of[layer]]).astype(np.float32)[np.argsort(o)]
             s = H @ v
             g = sub.problem_id.to_numpy()
+            # the fixed direction was fitted on this task's own problem split; rows were sampled from the `proved`
+            # split's test side, which overlaps the task's training problems when the problem sets differ
+            tab = build_task(df.reset_index(), task, seed, balance=task in cfg["balance"])
+            t_assign = problem_split(tab[tab.uid.isin(row_of)].group, a["test_frac"], seed)
+            clean = ~sub.problem_id.map(t_assign).eq("train").to_numpy()
+            r_clean = int(clean.sum())
             r = {"layer": layer, "n_bench": int(keep_b.sum()), "pos_bench": int(pos_b.sum()), "n_new": int(keep_n.sum()), "pos_new": int(pos_n.sum())}
             if keep_b.sum() >= 40 and pos_b.sum() >= 10 and neg_b.sum() >= 10:
-                r["probe_auc_bench_labels"] = _auc(pos_b[keep_b].astype(int), s[keep_b])
+                r["probe_auc_bench_labels"] = _auc(pos_b[keep_b & clean].astype(int), s[keep_b & clean])
                 r["cv_auc_bench_labels"] = _cv_auc(H[keep_b], pos_b[keep_b].astype(int), g[keep_b], C, max_iter)
             if keep_n.sum() >= 40 and pos_n.sum() >= 10 and neg_n.sum() >= 10:
-                r["probe_auc_new_labels"] = _auc(pos_n[keep_n].astype(int), s[keep_n])
+                r["probe_auc_new_labels"] = _auc(pos_n[keep_n & clean].astype(int), s[keep_n & clean])
                 r["cv_auc_new_labels"] = _cv_auc(H[keep_n], pos_n[keep_n].astype(int), g[keep_n], C, max_iter)
             # rows where both provers agree on the task label
-            both = keep_b & keep_n & (pos_b == pos_n)
+            both = keep_b & keep_n & (pos_b == pos_n) & clean
+            r["n_clean"] = r_clean
             if both.sum() >= 40 and pos_b[both].sum() >= 10 and (~pos_b[both]).sum() >= 10:
                 r["probe_auc_agreed_rows"] = _auc(pos_b[both].astype(int), s[both]); r["n_agreed"] = int(both.sum())
             res["tasks"][task] = r

@@ -205,12 +205,19 @@ def cross_task_transfer(run, model, anchor, df, cfg, tasks, X, row_of, index, pr
     for src in tasks:
         layer, z = load_direction(run, model, anchor, src, probes_name=probes_name)
         v = z["direction"]
+        src_table = build_task(df, src, seed, balance=src in cfg["balance"])
+        src_assign = problem_split(src_table[src_table.uid.isin(row_of)].group, a["test_frac"], seed)
         for dst in tasks:
             table = build_task(df, dst, seed, balance=dst in cfg["balance"])
             table = table[table.uid.isin(row_of)]
             assign = problem_split(table.group, a["test_frac"], seed)
             te = table[table.group.map(assign).eq("test")]
+            # the two tasks' problem splits differ when their problem sets differ: drop B-test rows whose problem
+            # was in A's training split, otherwise the transfer AUROC is partly a training-set AUROC
+            te = te[~te.group.map(src_assign).eq("train")]
+            if len(te) < 40 or te.label.nunique() < 2:
+                continue
             idx = np.array([row_of[u] for u in te.uid])
             s = np.asarray(X[np.sort(idx), li_of[layer]]).astype(np.float32)[np.argsort(np.argsort(idx))] @ v
-            out[f"{src}->{dst}"] = {"layer": layer, "auc": _auc(te.label.to_numpy(), s)}
+            out[f"{src}->{dst}"] = {"layer": layer, "auc": _auc(te.label.to_numpy(), s), "n": int(len(te))}
     return out
