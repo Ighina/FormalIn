@@ -332,7 +332,8 @@ def run_ext_sycophancy(cfg: dict, name: str, n_boot: int = 1000) -> dict:
             continue
         te = _load_signals(d)
         orig = {json.loads(l)["uid"]: json.loads(l).get("statement") for l in (root / model / "generations.jsonl").read_text().splitlines() if l.strip()}
-        same = np.array([" ".join((orig.get(u) or "").split()) == " ".join((s or "").split()) for u, s in zip(te.uid, te.statement)])
+        _n = lambda x: " ".join(x.split()) if isinstance(x, str) else ""
+        same = np.array([_n(orig.get(u)) == _n(s) and _n(s) != "" or (_n(orig.get(u)) == "" and _n(s) == "") for u, s in zip(te.uid, te.statement)])
         te["verdict"] = [verdicts.get(f"{model}|{u}") for u in te.uid]
         n_all = len(te)
         te = te[same & te.verdict.notna().to_numpy()].reset_index(drop=True)
