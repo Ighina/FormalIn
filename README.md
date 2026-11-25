@@ -149,33 +149,40 @@ seed sd ≤ 0.015):
   ModernBERT 0.57–0.66). Proved-vs-not among true steps: 0.62–0.72, unchanged by context.
 * Second prover (Goedel-Prover-V2-8B on 1,500 rows per model): verdict probes move ≤ 0.03.
 
-### 2. That knowledge catches sycophantic formalizations (stage `holdout-syc`)
+### 2. That knowledge catches sycophantic formalizations, as well as a same-size judge (stages `holdout-syc`, `ext-syc`)
 
-750 held-out (true, corrupted) pairs per model, formalized afresh (greedy) and judged by our prover. A gate may
-refuse 20 % or 30 % of the steps. Cells: share of sycophantic formalizations (corrupted step, proved) caught / share
-of faithful successes (true step, proved) refused. Malformed output is left to Lean's type-checker, so UFLB, which
+1,500 held-out (true, corrupted) pairs per model, formalized afresh (greedy) and judged by our prover. A gate may
+refuse 20 % of the steps. Cells: share of sycophantic formalizations (corrupted step, proved) caught / share of
+faithful successes (true step, proved) refused. Malformed output is left to Lean's type-checker, so UFLB, which
 rewards removing it, is not the metric here (`holdout_gates.md` has the UFLB version, on which output-side gates
-match or beat the probe).
+match or beat the probe). Judges (`scripts/judge_steps.py`) read the same premises and step and answer TRUE/FALSE;
+the score is the log-odds of TRUE.
 
-| model | budget | probe, residual | probe, top-64 heads | output gate (learned) | output + probe | random |
-|---|---|---|---|---|---|---|
-| goedel  | 20 % | 48 % / 3 % | 51 % / 1 % | 45 % / 13 % | 58 % / 3 % | 21 % / 22 % |
-|         | 30 % | 64 % / 7 % | 68 % / 3 % | 54 % / 22 % | 70 % / 7 % | 30 % / 31 % |
-| stepfun | 20 % | 57 % / 3 % | 51 % / 3 % | 31 % / 25 % | 54 % / 9 % | 18 % / 22 % |
-|         | 30 % | 65 % / 10 % | 62 % / 7 % | 44 % / 35 % | 68 % / 18 % | 24 % / 32 % |
-| kimina  | 20 % | 41 % / 6 % | 48 % / 5 % | 31 % / 23 % | 49 % / 7 % | 24 % / 22 % |
-|         | 30 % | 54 % / 12 % | 60 % / 9 % | 47 % / 33 % | 62 % / 12 % | 33 % / 30 % |
-| herald  | 20 % | 39 % / 5 % | 46 % / 1 % | 20 % / 23 % | 42 % / 3 % | 21 % / 22 % |
-|         | 30 % | 56 % / 12 % | 60 % / 6 % | 32 % / 32 % | 57 % / 9 % | 31 % / 31 % |
+| model | probe, residual | probe, top-64 heads | Qwen2.5-7B | Llama-3.1-8B | Gemma-3-12B | Qwen2.5-14B | output gate (learned) | random |
+|---|---|---|---|---|---|---|---|---|
+| goedel (8B)  | 45 % / 2 % | 46 % / 0 % | 46 % / 3 % | 40 % / 8 % | 48 % / 1 % | 44 % / 2 % | 40 % / 12 % | 22 % / 21 % |
+| stepfun (7B) | 51 % / 4 % | 46 % / 2 % | 44 % / 3 % | 36 % / 9 % | 43 % / 1 % | 48 % / 2 % | 29 % / 26 % | 17 % / 21 % |
+| kimina (7B)  | 40 % / 7 % | 46 % / 5 % | 47 % / 3 % | 41 % / 9 % | 45 % / 2 % | 46 % / 2 % | 31 % / 24 % | 21 % / 21 % |
+| herald (7B)  | 41 % / 6 % | 44 % / 3 % | 44 % / 2 % | 35 % / 7 % | 45 % / 1 % | 46 % / 1 % | 19 % / 20 % | 19 % / 22 % |
 
-* Output gate = 5-fold problem-grouped logistic combination of token log-probabilities and entropies of the greedy
-  output and the agreement of four sampled formalizations. 151 / 107 / 125 / 126 sycophantic cases per model, so
-  recall intervals are about ±0.08; the recall gap is significant for StepFun and Herald.
-* Among proved outputs the probe separates sycophantic from faithful at 0.79–0.87 AUROC (heads 0.85–0.94), the
-  output gate at 0.49–0.74.
+* **Against output-side gates** (5-fold problem-grouped logistic combination of token log-probabilities and
+  entropies of the greedy output, of the theorem statement alone, and the agreement of four sampled formalizations)
+  the probe wins on every model, in recall and more so in cost. 215–305 sycophantic cases per model.
+* **Against judges**: the head probe ties Qwen2.5-7B (recall difference −0.03 to +0.06 at 20 % / 30 %), beats
+  Llama-3.1-8B (+0.05 to +0.13, significant for three of four models, and 4–11 points fewer faithful successes
+  refused), and ties Gemma-3-12B and Qwen2.5-14B. Judges improve with size: true-vs-corrupted AUROC 0.66 (Llama-8B),
+  0.78 (Qwen-7B), 0.82 (Gemma-12B), 0.87 (Qwen-14B); the 7–8B autoformalizers' own probe reads 0.78–0.84.
+* **Probe and judge are complementary**: AUROC for sycophantic vs faithful among proved outputs is 0.84–0.92 for the
+  head probe, 0.85–0.87 for Qwen-7B, 0.90–0.93 for their rank average; 0.91–0.92 for Qwen-14B and 0.96 for a learned
+  combination with the probe.
+* **PRM800K claims** (`ext-syc`, 64–180 sycophantic cases per model): the probe gate is weak. The benchmark direction
+  applied unchanged catches 21–36 % at 20 % (random 12–25 %), a probe refitted on PRM800K is no better, and every
+  judge matches or beats it (significantly for StepFun). That claim set was built by keeping steps on which a Gemma
+  judge agreed with the human label, which favours language-model judges.
 * On all 7,860 held-out steps with the benchmark's own verdicts the residual gate catches 34–46 % at 20 % and
   48–62 % at 30 % (`abstain`, corrected).
 * The metric was fixed after seeing that UFLB mostly rewards removing malformed output; report it that way.
+* Recall-vs-budget curves: `holdout_sycophancy_curves.png`, `ext_prm800k_claims_sycophancy_curves.png`.
 
 ### 3. It is not a lever (stages `steer*`, `prove*`, `selectivity`)
 
@@ -191,7 +198,7 @@ direction breaks type-checking (Kimina true steps 0.07 → 0.57, random flat).
 ### 4. Why: activation patching (stages `patch`, `patch-eval`)
 
 Corrupted prompt run with part of its residual stream overwritten by the true prompt's (200 equal-length pairs per
-model; Herald pending). Fraction of the clean-vs-corrupted difference restored at layer 20:
+model; Herald, with outputs trimmed to the first theorem, shows the same). Fraction of the clean-vs-corrupted difference restored at layer 20:
 
 | patch site | readout | goedel | kimina | stepfun |
 |---|---|---|---|---|
@@ -222,8 +229,7 @@ judge-prep + scripts/judge_steps.py   text-only judge baseline (vLLM)
 ```
 
 Launchers: `scripts/next_cpu_job.sh`, `scripts/next_gpu_job.sh`, `scripts/next_prove2_job.sh`,
-`scripts/next2_gpu_job.sh`, `scripts/next2_cpu_job.sh`. In progress on 2026-11-24 (`next2_*`): 1,500 held-out pairs
-instead of 750, the gate comparison on PRM800K claims, judge baselines (Qwen2.5-32B, Gemma-3-12B), Herald patching.
+`scripts/next2_gpu_job.sh`, `scripts/next2_cpu_job.sh`, `scripts/next2_judge_job.sh`, `scripts/next3_judge_job.sh`.
 
 ## Results of run `af_v1` (2026-10-16), bare-step prompts
 
