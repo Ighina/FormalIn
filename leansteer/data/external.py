@@ -156,10 +156,72 @@ def add_context(df: pd.DataFrame, name: str, max_chars: int = 3500) -> pd.DataFr
                 ctx.pop(1)
             ctxs.append(ctx)
         df["context"] = ctxs
+    elif name.startswith("processbench"):
+        ctxs = []
+        for r in df.itertuples():
+            ctx = [" ".join(str(r.problem).split())] + [" ".join(t.split()) for t in r.prefix]
+            while len(ctx) > 1 and len(contextualize(r.step_content, ctx)) > max_chars:
+                ctx.pop(1)
+            ctxs.append(ctx)
+        df["context"] = ctxs
     else:
         df["context"] = [[] for _ in range(len(df))]
     df["informal"] = [contextualize(s, c) for s, c in zip(df.step_content, df.context)]
     return df
+
+
+def load_processbench_err(n_per_class: int = 800, seed: int = 0, min_chars: int = 20, max_chars: int = 600) -> pd.DataFrame:
+    """Natural errors in ProcessBench solutions (Qwen/ProcessBench, human-annotated earliest erroneous paragraph).
+
+    FaithformBench was built from ProcessBench's all-correct traces, so the erroneous traces used here are disjoint
+    from every benchmark problem.  False step = the paragraph the annotators marked as the earliest error.  True step
+    = a paragraph at the *same position* in another erroneous trace of the same subset whose first error comes later,
+    the one closest in length (so neither position in the solution nor length separates the classes).  No language model is involved in the labels or in
+    the selection.  A "step" here is a solution paragraph, longer than the benchmark's atomic steps."""
+    import ast
+    from huggingface_hub import snapshot_download
+    root = Path(snapshot_download("Qwen/ProcessBench", repo_type="dataset", local_files_only=True))
+    cases = []
+    for f in sorted(root.glob("*.json")):
+        for r in json.loads(f.read_text()):
+            steps = r["steps"] if isinstance(r["steps"], list) else ast.literal_eval(r["steps"])
+            lab = int(r["label"])
+            if lab >= 0 and lab < len(steps):
+                cases.append({"id": r["id"], "subset": r["id"].rsplit("-", 1)[0], "problem": r["problem"], "steps": [str(x).strip() for x in steps], "label": lab})
+    ok = lambda t: min_chars <= len(t) <= max_chars and bool(_MATHY.search(t))
+    rng = np.random.default_rng(seed)
+    order = rng.permutation(len(cases))
+    false_rows, pool = [], {}
+    for i in order:
+        c = cases[i]
+        for j in range(c["label"]):                      # paragraphs before the earliest error are correct
+            if ok(c["steps"][j]):
+                pool.setdefault((c["subset"], j), []).append((c["id"], j))
+    used = set()
+    rows = []
+    lens = {(c["id"], j): c["steps"][j] for c in cases for j in range(c["label"])}
+    for i in order:
+        c = cases[i]; j = c["label"]
+        if len(false_rows) >= n_per_class or not ok(c["steps"][j]):
+            continue
+        cand = [x for x in pool.get((c["subset"], j), []) if x[0] != c["id"] and x not in used]
+        if not cand:
+            continue
+        # closest in length among the same-position candidates (errors sit in longer paragraphs; do not let length
+        # separate the classes), ties broken at random
+        L = len(c["steps"][j]); by_id_len = [abs(len(lens[x]) - L) for x in cand]
+        best = min(by_id_len); ties = [x for x, d_ in zip(cand, by_id_len) if d_ <= best + 10]
+        t = ties[int(rng.integers(len(ties)))]; used.add(t)
+        false_rows.append((c["id"], j)); rows.append((c["id"], j, False)); rows.append((t[0], t[1], True))
+    by_id = {c["id"]: c for c in cases}
+    out = []
+    for cid, j, truth in rows:
+        c = by_id[cid]
+        out.append({"problem_id": cid, "node_id": f"step_{j}", "step_content": c["steps"][j], "is_perturbed": not truth, "truth": int(truth),
+                    "subset": "pb_" + c["subset"], "problem": c["problem"], "prefix": c["steps"][:j]})
+    df = pd.DataFrame(out)
+    df["uid"] = [f"pbe|{p}|{n}|{int(x)}" for p, n, x in zip(df.problem_id, df.node_id, df.is_perturbed)]
+    return df.drop_duplicates("uid").reset_index(drop=True)
 
 
 def load_external(name: str, cfg: dict) -> pd.DataFrame:
@@ -168,6 +230,8 @@ def load_external(name: str, cfg: dict) -> pd.DataFrame:
         df = load_prm800k(int(ec["prm800k_per_class"]), int(cfg["analysis"]["seed"]))
     elif name == "prm800k_claims":
         df = load_prm800k_claims(int(ec["prm800k_per_class"]), int(cfg["analysis"]["seed"]))
+    elif name == "processbench_err":
+        df = load_processbench_err(int(ec.get("processbench_per_class", 800)), int(cfg["analysis"]["seed"]))
     elif name == "minif2f":
         df = load_minif2f()
     elif name == "minif2f_ext":   # miniF2F + 1,500 Lean-Workbook statements, all corrupted with the same prompt

@@ -401,7 +401,7 @@ def run_judge_prep(cfg: dict) -> dict:
         for r in rows.itertuples():
             f.write(json.dumps({"uid": r.uid, "context": list(r.context) if hasattr(r, "context") and r.context is not None else [], "step": r.step_content}) + "\n")
     n[NAME] = len(rows)
-    for name in ("prm800k_claims",):
+    for name in ("prm800k_claims", "processbench_err"):
         ext = load_external(name, cfg)
         with open(d / f"{name}.input.jsonl", "w") as f:
             for r in ext.itertuples():

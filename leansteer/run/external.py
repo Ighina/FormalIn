@@ -30,7 +30,7 @@ def ext_dir(run: Run, name: str, model: Optional[str] = None) -> Path:
 def run_ext_collect(cfg: dict, name: str, model: str, backend: Optional[HFBackend] = None) -> Path:
     run = Run(cfg)
     df = load_external(name, cfg)
-    df.drop(columns=["problem"]).to_parquet(ext_dir(run, name) / "steps.parquet")
+    df.drop(columns=["problem", "prefix"], errors="ignore").to_parquet(ext_dir(run, name) / "steps.parquet")
     return collect_steps(cfg, model, df, ext_dir(run, name, model) / "acts", backend)
 
 
