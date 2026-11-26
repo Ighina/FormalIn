@@ -95,8 +95,19 @@ details summary{cursor:pointer;color:var(--accent);font-size:14px}
   <p class="muted" id="gatenote"></p>
 </section>
 
+<section id="tracersec" hidden>
+  <h2>4. Tracer label: did the model write down the number it was given?</h2>
+  <p>A second, prover-free label alongside the verdicts. When a corruption replaces one number in a step, the planted number either appears in the Lean statement (kept) or does not (lost; restored when the original number is written back). Read off by string match, on the benchmark's stored outputs.</p>
+  <h3>What a proved perturbed step actually is</h3>
+  <div class="tw"><table id="tracer2x2"></table></div>
+  <p class="muted" id="tracernote"></p>
+  <h3>Can the state tell, before generation, whether the number will be lost?</h3>
+  <div class="tw"><table id="tracerprobe"></table></div>
+  <p class="muted" id="tracerverdict"></p>
+</section>
+
 <section>
-  <h2>4. Steering</h2>
+  <h2>5. Steering</h2>
   <div class="placeholder">Placeholder. Causal and behavioural experiments follow in the next iteration; no results are reported here yet.</div>
 </section>
 </div>
@@ -197,6 +208,23 @@ const i20 = B.indexOf(0.2), i30 = B.indexOf(0.3);
 $("gatetable").innerHTML = `<tr><th>gate</th><th class="n">caught at 20% [95% CI]</th><th class="n">cost at 20%</th><th class="n">caught at 30% [95% CI]</th><th class="n">cost at 30%</th><th class="n">AUROC, sycophantic vs faithful among proved</th></tr>` +
   SER.concat([["random", "Random refusal"]]).map(([k, lab]) => { const g = G.gates[k]; const c = i => `${pct(g.recall[i])} [${pct(g.recall_lo[i])}, ${pct(g.recall_hi[i])}]`; return `<tr><td>${lab}</td><td class="n">${c(i20)}</td><td class="n">${pct(g.cost[i20])}</td><td class="n">${c(i30)}</td><td class="n">${pct(g.cost[i30])}</td><td class="n">${f2(g.auc_proved)}</td></tr>`; }).join("");
 $("gatenote").textContent = "Up and to the left is better. Half of the steps are perturbed and about a fifth of those are sycophantic, so a gate that only knows a step is false cannot catch more than about twice the budget; what separates the gates is how few faithful successes they refuse and how far the curve bends before that ceiling. Malformed output is left to Lean's type-checker, so the gates are compared only on sycophantic cases. The probe and ModernBERT were fitted on the benchmark's training problems with the benchmark's verdicts and applied unchanged to these fresh formalizations. Intervals are bootstrapped over problems.";
+
+// ---- tracer
+if (D.tracer) { $("tracersec").hidden = false; const T = D.tracer, P = T.probe;
+  const V = ["Proved", "Refuted", "Unknown", "Failed"], RW = [["kept", "planted number kept"], ["lost: original restored", "lost, original restored"], ["lost: neither number", "lost, neither number"]];
+  let h = `<tr><th>autoformalizer</th><th>planted number</th>${V.map(v => `<th class="n">${v}</th>`).join("")}<th class="n">share of proved</th></tr>`;
+  for (const m of D.models) { const b = T.labels[m].bench.by_verdict, pt = RW.reduce((a, [k]) => a + ((b[k] || {}).Proved || 0), 0);
+    RW.forEach(([k, lab], i) => { const r = b[k] || {}; h += `<tr>${i === 0 ? `<td rowspan="3">${NAMES[m]}<br><span class="muted">${T.labels[m].bench.n_eligible.toLocaleString()} eligible steps</span></td>` : ""}<td>${lab}</td>${V.map(v => `<td class="n">${(r[v] || 0).toLocaleString()}</td>`).join("")}<td class="n">${pct((r.Proved || 0) / pt)}</td></tr>`; }); }
+  $("tracer2x2").innerHTML = h;
+  $("tracernote").textContent = "Eligible: perturbed steps where exactly one number was replaced, the planted number appears nowhere else, and the clean twin's statement contains the original number. Only about half of the proved perturbed steps are silent repairs; roughly a third keep the wrong number and are proved anyway. The rule was checked by reading 40 of 200 sampled pairs (39 labels right); a full human audit is still to do.";
+  const C = [["probe", "probe"], ["modernbert", "ModernBERT"], ["tfidf", "TF-IDF"]];
+  let t = `<tr><th>autoformalizer</th><th class="n">test steps (lost)</th><th class="n">probe [95% CI]</th><th class="n">ModernBERT</th><th class="n">TF-IDF</th><th class="n">best other model's state</th><th class="n">shuffled labels, 95th pct.</th><th>pass mark</th></tr>`; let np_ = 0;
+  for (const m of D.models) { const r = P[m], s = r.scores, oth = Object.keys(s).filter(k => k.startsWith("other:")).map(k => s[k].auc), lead = k => s[k] && s[k].probe_minus >= 0.05 && s[k].probe_minus_ci[0] > 0;
+    const ok = s.probe.auc >= 0.65 && lead("modernbert") && lead("tfidf") && s.probe.auc > r.null.q95; np_ += ok;
+    t += `<tr><td>${NAMES[m]}</td><td class="n">${r.n_eval.toLocaleString()} (${r.lost_eval})</td><td class="n">${f3(s.probe.auc)} [${f3(s.probe.ci[0])}, ${f3(s.probe.ci[1])}]</td><td class="n">${s.modernbert ? f3(s.modernbert.auc) : "–"}</td><td class="n">${f3(s.tfidf.auc)}</td><td class="n">${f3(Math.max(...oth))}</td><td class="n">${f3(r.null.q95)}</td><td>${ok ? "met" : "not met"}</td></tr>`; }
+  $("tracerprobe").innerHTML = t;
+  $("tracerverdict").textContent = `Pass mark, fixed before the test split was scored: AUROC at least 0.65, a lead of at least 0.05 over both ModernBERT and TF-IDF with an interval excluding zero, and above the shuffled-label null, in at least three of four autoformalizers. Met in ${np_} of 4. The outcome is weakly readable, clearly above chance and above the null, but not clearly beyond a text model, and another autoformalizer's state predicts it just as well, so the signal is about the step and not specific to the model that writes the output.`;
+}
 
 // ---- shared tooltip
 function tips(root) { let t; root.querySelectorAll("[data-tip]").forEach(el => { el.addEventListener("pointerenter", e => { t = document.createElement("div"); t.className = "tip"; t.textContent = el.dataset.tip; const host = el.closest(".chart, .heat"); host.style.position = "relative"; host.appendChild(t); const hb = host.getBoundingClientRect(), eb = el.getBoundingClientRect(); let lx = eb.left + eb.width / 2 - hb.left; lx = Math.max(t.offsetWidth / 2 + 4, Math.min(hb.width - t.offsetWidth / 2 - 4, lx)); t.style.left = lx + "px"; t.style.top = (eb.top - hb.top) + "px"; }); el.addEventListener("pointerleave", () => { if (t) t.remove(); }); }); }

@@ -121,6 +121,10 @@ def main():
         data["gate"][m] = {"n": int(len(te)), "n_sycophantic": int(syc.sum()), "n_faithful": int(good.sum()), "n_failed": int(np.isin(v, AF_FAILURES).sum()),
                            "budgets": BUDGETS, "gates": gates}
     data["judges"] = JUDGES
+    tl, tp = R / "tracer" / "labels.json", R / "tracer" / "probe_test.json"
+    if tl.exists() and tp.exists():
+        data["tracer"] = {"labels": json.loads(tl.read_text())["models"], "probe": json.loads(tp.read_text())["models"],
+                          "val": json.loads((R / "tracer" / "probe_val.json").read_text())["models"]}
     import datetime
     data["built"] = datetime.date.today().isoformat()
     Path(args.out).write_text(json.dumps(data))
