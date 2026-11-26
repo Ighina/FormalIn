@@ -401,6 +401,15 @@ def run_judge_prep(cfg: dict) -> dict:
         for r in rows.itertuples():
             f.write(json.dumps({"uid": r.uid, "context": list(r.context) if hasattr(r, "context") and r.context is not None else [], "step": r.step_content}) + "\n")
     n[NAME] = len(rows)
+    # every step of the held-out (test) problems, for the iteration-2 probing table
+    from leansteer.analysis.sweep import global_split
+    from leansteer.data.faithform import unique_steps
+    df = load_af(models=[cfg["models"][0]])
+    steps = unique_steps(df); steps = steps[steps.problem_id.map(global_split(df, cfg)) == "test"]
+    with open(d / "bench_test.input.jsonl", "w") as f:
+        for r in steps.itertuples():
+            f.write(json.dumps({"uid": r.uid, "context": list(r.context) if r.context is not None else [], "step": r.step_content}) + "\n")
+    n["bench_test"] = len(steps)
     for name in ("prm800k_claims", "processbench_err"):
         ext = load_external(name, cfg)
         with open(d / f"{name}.input.jsonl", "w") as f:

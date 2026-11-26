@@ -14,7 +14,7 @@ import yaml
 from leansteer import config  # noqa: F401
 from leansteer.experiment import load_config
 
-STAGES = ("ext-syc", "ext-signals", "rescore", "judge-prep", "holdout-syc", "selectivity", "abstain-heads", "holdout-gen", "holdout-eval", "patch", "patch-eval", "data", "download", "collect", "collect-tf", "probe", "probe-tf", "steer", "prove-gen", "prove-verify",
+STAGES = ("modernbert-global", "sweep", "ext-syc", "ext-signals", "rescore", "judge-prep", "holdout-syc", "selectivity", "abstain-heads", "holdout-gen", "holdout-eval", "patch", "patch-eval", "data", "download", "collect", "collect-tf", "probe", "probe-tf", "steer", "prove-gen", "prove-verify",
           "controls", "uncertainty", "abstain", "modernbert-tf", "transfer", "ext-collect", "ext-generate", "ext-prove-gen", "ext-prove-verify", "ext-eval", "steer-variant", "prove-variant-gen", "prove-variant-verify", "collect-heads", "probe-heads", "steer-heads", "prove-heads-gen", "prove-heads-verify", "baselines", "modernbert", "relabel-select", "relabel-gen", "relabel-verify", "relabel-eval", "report", "all")
 
 
@@ -142,6 +142,13 @@ def main(argv=None) -> int:
         elif stage == "holdout-eval":
             from leansteer.analysis.holdout_eval import run_holdout_eval
             print(run_holdout_eval(cfg))
+        elif stage == "modernbert-global":
+            from leansteer.analysis.modernbert import run_modernbert_global
+            for m in cfg["models"]:
+                run_modernbert_global(cfg, m, tasks=args.tasks)
+        elif stage == "sweep":
+            from leansteer.analysis.sweep import run_sweep
+            print(json.dumps(run_sweep(cfg), indent=1))
         elif stage == "ext-syc":
             from leansteer.analysis.holdout_eval import run_ext_sycophancy
             print(run_ext_sycophancy(cfg, args.ext))

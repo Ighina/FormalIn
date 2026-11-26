@@ -33,7 +33,7 @@ def _batches(texts, labels, tok, bs, max_len, shuffle, rng):
         yield enc, torch.tensor([labels[k] for k in j], dtype=torch.float32)
 
 
-def train_eval(train_text, train_y, val_text, val_y, test_text, test_y, cfg_mb: dict, device: str, seed: int = 0) -> dict:
+def train_eval(train_text, train_y, val_text, val_y, test_text, test_y, cfg_mb: dict, device: str, seed: int = 0, extra_text=None) -> dict:
     from transformers import AutoModelForSequenceClassification, AutoTokenizer
     torch.manual_seed(seed); rng = np.random.default_rng(seed)
     tok = AutoTokenizer.from_pretrained(ENCODER)
@@ -68,7 +68,10 @@ def train_eval(train_text, train_y, val_text, val_y, test_text, test_y, cfg_mb: 
             best, best_state = va, {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
     model.load_state_dict(best_state)
     s_te = scores(test_text)
-    return {"val_auc_by_epoch": hist, "best_val_auc": best, "test_auc": float(roc_auc_score(test_y, s_te)), "test_scores": s_te}
+    out = {"val_auc_by_epoch": hist, "best_val_auc": best, "test_auc": float(roc_auc_score(test_y, s_te)), "test_scores": s_te}
+    if extra_text is not None:
+        out["extra_scores"] = scores(extra_text)
+    return out
 
 
 def run_modernbert(cfg: dict, model: str, tasks: Optional[list] = None, inputs: str = "step", seeds: int = 1) -> dict:
@@ -120,4 +123,36 @@ def run_modernbert(cfg: dict, model: str, tasks: Optional[list] = None, inputs: 
         log.info("[%s/%s] ModernBERT(%s) test AUROC %.3f (best val %.3f) over %d seed(s): %.3f +- %s", model, task, inputs, runs[0]["test_auc"],
                  runs[0]["best_val_auc"], len(runs), summary[task]["test_auc_mean"], summary[task]["test_auc_sd"])
         write_json(out_dir / "summary.json", summary)
+    return summary
+
+
+def run_modernbert_global(cfg: dict, model: str, tasks: Optional[list] = None) -> dict:
+    """Iteration-2 text baseline: the same fit / validation / test problems as the probe sweep (``sweep.global_split``),
+    input = the text the autoformalizer read (premises, then the step; left-truncated).  One learning rate per call
+    (``modernbert.lr``); the epoch is chosen on validation.  Besides the task's test AUROC, the scores of *every*
+    test step are saved so the classifier can be used as a gate."""
+    from leansteer.analysis.sweep import scfg, task_parts
+    run = Run(cfg)
+    mb = {**cfg["modernbert"], "truncation_side": "left", "max_length": max(int(cfg["modernbert"]["max_length"]), int(cfg["modernbert"].get("context_max_length", 512)))}
+    device = cfg["device"] if torch.cuda.is_available() else "cpu"
+    tasks = list(tasks or scfg(cfg)["tasks"])
+    parts, df, split = task_parts(cfg, model, tasks)
+    text = df.drop_duplicates("uid").set_index("uid")["informal" if use_context(cfg) else "step_content"]
+    test_uids = df.uid[df.problem_id.map(split) == "test"].drop_duplicates().tolist()
+    tag = f"lr{float(mb['lr']):g}"
+    out_dir = run.model_dir(model) / "modernbert_global"; out_dir.mkdir(exist_ok=True)
+    sp = out_dir / f"summary_{tag}.json"
+    summary = json.loads(sp.read_text()) if sp.exists() else {}
+    for task in tasks:
+        if task in summary:
+            continue
+        (uf, yf), (uv, yv), (ut, yt) = parts[task]["fit"], parts[task]["val"], parts[task]["test"]
+        log.info("[%s/%s] ModernBERT global split (%s): fit %d val %d test %d", model, task, tag, len(uf), len(uv), len(ut))
+        r = train_eval(text.reindex(uf).tolist(), yf.tolist(), text.reindex(uv).tolist(), yv.tolist(), text.reindex(ut).tolist(), yt.tolist(),
+                       mb, device, int(cfg["analysis"]["seed"]), extra_text=text.reindex(test_uids).tolist())
+        np.savez(out_dir / f"scores_{task}_{tag}.npz", uids=np.array(test_uids), scores=r.pop("extra_scores").astype(np.float32))
+        r.pop("test_scores")
+        summary[task] = {"n_fit": len(uf), "n_val": len(uv), "n_test": len(ut), "lr": float(mb["lr"]), "epochs": int(mb["epochs"]), **r}
+        log.info("[%s/%s] ModernBERT (%s) val %.3f test AUROC %.3f", model, task, tag, r["best_val_auc"], r["test_auc"])
+        write_json(sp, summary)
     return summary
