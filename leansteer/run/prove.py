@@ -244,6 +244,8 @@ def prover_dir(run: Run, which: str, prover: str) -> Path:
         d = run.root / (f"prove_{which[6:]}" if prover == "deepseek" else f"prove_{which[6:]}_{prover}")
     elif which.startswith("ext_"):
         d = run.root / which / ("prove" if prover == "deepseek" else f"prove_{prover}")
+    elif which.startswith("custom_"):      # a hand-built statements.json in runs/<run>/<name>/ (no generations behind it)
+        d = run.root / which[7:]
     else:
         d = run.root / f"relabel_{prover}"
     d.mkdir(exist_ok=True)
@@ -442,6 +444,8 @@ def run_prove_verify(cfg: dict, which: str = "steer") -> Path:
                        "dir_pass": sum(x["pass"] is True for x in r["dir"]), "neg_pass": sum(x["pass"] is True for x in r["neg"]),
                        "has_negation": s["negation"] is not None}
     ver_path.write_text(json.dumps(verified))
+    if which.startswith("custom_"):
+        return ver_path
     return score_prove(cfg, which)
 
 
