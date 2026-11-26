@@ -52,12 +52,46 @@ def continuation(backend: HFBackend, lean: str) -> str:
     return pre + "```lean4\n" + lean.strip() + "\n```"
 
 
-def run_verif_collect(cfg: dict, model: str, backend: Optional[HFBackend] = None) -> Path:
-    run = Run(cfg)
-    df = load_verif()
+def run_verif_gen(cfg: dict, model: str, backend: Optional[HFBackend] = None) -> Path:
+    """Our own formalizations of the 361 informal statements: one greedy and ``verif.samples`` (default 7) sampled at
+    temperature 0.8 per statement, deduplicated.  ``verif_own/<model>/generations.jsonl``."""
+    from leansteer.data.faithform import extract_statement
+    run = Run(cfg); vc = cfg.get("verif") or {}
+    out = run.root / "verif_own" / model; out.mkdir(parents=True, exist_ok=True)
+    if (out / "generations.jsonl").exists():
+        return out
+    df = load_verif().drop_duplicates("id").reset_index(drop=True)
     if cfg.get("limit"):
         df = df.head(int(cfg["limit"]))
-    out = run.root / "verif" / model; out.mkdir(parents=True, exist_ok=True)
+    backend = backend or get_backend(cfg, model)
+    k, bs, mx = int(vc.get("samples", 7)), int(vc.get("gen_batch_size", 8)), int(vc.get("max_new_tokens", 768))
+    rows = []
+    for i0 in tqdm(range(0, len(df), bs), desc=f"verif gen {model}"):
+        d = df.iloc[i0:i0 + bs]; prompts = [backend.prompt(x) for x in d.nl_statement]
+        greedy = backend.generate(prompts, max_new_tokens=mx); samp = backend.sample(prompts, k, max_new_tokens=mx, temperature=0.8)
+        for r, g, ss in zip(d.itertuples(), greedy, samp):
+            seen = set()
+            for j, text in enumerate([g] + list(ss)):
+                st = extract_statement(text); key = " ".join(st.split()) if st else None
+                if j > 0 and (key is None or key in seen):
+                    continue
+                seen.add(key)
+                rows.append({"uid": f"own|{r.id}|{j}", "id": r.id, "split": r.split, "nl": r.nl_statement, "greedy": j == 0, "statement": st, "response": text})
+    (out / "generations.jsonl").write_text("\n".join(json.dumps(x) for x in rows) + "\n")
+    log.info("[%s] own formalizations: %d over %d statements (%d without a statement)", model, len(rows), len(df), sum(x["statement"] is None for x in rows))
+    return out
+
+
+def run_verif_collect(cfg: dict, model: str, backend: Optional[HFBackend] = None, own: bool = False) -> Path:
+    run = Run(cfg)
+    if own:
+        g = pd.DataFrame([json.loads(l) for l in (run.root / "verif_own" / model / "generations.jsonl").read_text().splitlines()])
+        df = g[g.statement.notna()].rename(columns={"nl": "nl_statement", "statement": "lean4_prediction"}).reset_index(drop=True)
+    else:
+        df = load_verif()
+    if cfg.get("limit") and not own:
+        df = df.head(int(cfg["limit"]))
+    out = run.root / ("verif_own" if own else "verif") / model; out.mkdir(parents=True, exist_ok=True)
     if (out / "done.json").exists() and json.loads((out / "done.json").read_text()).get("n") == len(df):
         log.info("[%s] verif activations complete (%d rows)", model, len(df))
         return out
