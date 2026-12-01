@@ -58,7 +58,7 @@ def _feats(root, model: str, rep: dict, tr: np.ndarray, te: np.ndarray, ytr: np.
     top = np.dstack(np.unravel_index(np.argsort(-auc, axis=None)[: int(rep["k"])], auc.shape))[0]
     Zte = np.asarray(X[np.sort(te)]).astype(np.float32)[np.argsort(np.argsort(te))].reshape(len(te), Ztr.shape[1], -1, dh)
     f = lambda A: np.concatenate([A[:, l, h] for l, h in top], axis=1)
-    return f(Z), f(Zte), {"heads": [f"L{l + 1}H{h}" for l, h in top[:16]]}
+    return f(Z), f(Zte), {"heads": [f"L{l + 1}H{h}" for l, h in top[:16]], "all_heads": [f"L{l + 1}H{h}" for l, h in top]}
 
 
 def _cv_job(root, model: str, rep: dict, rows: np.ndarray, y: np.ndarray, groups: np.ndarray, sc: dict, seed: int, max_iter: int) -> List[dict]:
@@ -118,6 +118,7 @@ def run_verif_eval(cfg: dict) -> dict:
             pred = _fit(Ftr, y[va], clf["C"], max_iter).decision_function if clf["clf"] == "linear" else fit_mlp(Ftr, y[va], None, None, clf["hidden"], clf["wd"], clf["dropout"], sc, seed + k, fixed_epochs=int(ep))[2]
             runs.append(pred(Fte))
         S[f"probe:{m}"] = runs[0]
+        meta.pop("all_heads", None)
         r, _ = summ(runs[0]); r.update({"seed_aucs": [float(roc_auc_score(y[te], x)) for x in runs], **meta,
                                         "cv_auc": float(cv[(cv.model == m) & (cv.rkey == best_r) & (cv.ckey == best_c)].cv_auc.iloc[0])})
         out["models"][m] = r

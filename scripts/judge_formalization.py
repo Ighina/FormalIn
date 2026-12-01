@@ -10,12 +10,13 @@ from transformers import AutoTokenizer
 from vllm import LLM, SamplingParams
 
 MODEL, TAG, UTIL, RUN = sys.argv[1], sys.argv[2], float(sys.argv[3]), Path(sys.argv[4])
+SET = sys.argv[5] if len(sys.argv) > 5 else "verif"
 HEAD = ("You are checking a Lean 4 formalization of a mathematical statement.\n\nInformal statement:\n{nl}\n\nLean 4 statement:\n{lean}\n\n"
         "Is the Lean 4 statement a faithful formalization of the informal statement (same hypotheses, same conclusion, nothing weakened, strengthened or left out)?")
 DIRECT = HEAD + " Answer with exactly one word: TRUE or FALSE."
 COT = HEAD + " Reason briefly, then end with a final line that is exactly 'Verdict: TRUE' or 'Verdict: FALSE'."
-out = RUN / "judge" / f"verif.{TAG}.jsonl"
-rows = [json.loads(l) for l in (RUN / "judge" / "verif.input.jsonl").read_text().splitlines() if l.strip()]
+out = RUN / "judge" / f"{SET}.{TAG}.jsonl"
+rows = [json.loads(l) for l in (RUN / "judge" / f"{SET}.input.jsonl").read_text().splitlines() if l.strip()]
 done = {json.loads(l)["uid"] for l in out.read_text().splitlines() if l.strip()} if out.exists() else set()
 rows = [r for r in rows if r["uid"] not in done]
 if not rows:

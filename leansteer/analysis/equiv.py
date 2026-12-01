@@ -160,7 +160,8 @@ def check_group(args) -> List[dict]:
             out += blank; continue
         good = lambda n: n in ax and "sorryAx" not in ax[n]
         for k, ps in enumerate(sigs):
-            o = blank[k]; o["ref_ok"] = "ref_0" in ax; o["pred_ok"] = bool(ps) and f"pred_{k}" in ax
+            # good(), not mere presence: Lean can add a statement to the environment after an elaboration error
+            o = blank[k]; o["ref_ok"] = good("ref_0"); o["pred_ok"] = bool(ps) and good(f"pred_{k}")
             if o["ref_ok"] and o["pred_ok"]:
                 o["ref_inconsistent"] = good("incons_ref"); o["pred_inconsistent"] = good(f"incons_{k}")
                 f = [t for t in TACTICS if good(f"fwd_{k}_{t}")]; b = [t for t in TACTICS if good(f"bwd_{k}_{t}")]
@@ -253,3 +254,90 @@ def run_verif_own_label(cfg: dict) -> dict:
         log.info("[verif_own/%s] %s", model, summ[model])
     write_json(root / "statements.json", stmts); write_json(root / "labels.json", summ)
     return summ
+
+
+def run_verif_own_eval(cfg: dict) -> dict:
+    """Probe for 'this formalization of mine is equivalent to the reference' on our own formalizations.
+
+    Rows: formalizations that elaborate and whose reference elaborates.  Positive: shown equivalent (informative, any
+    ladder level); negative: not shown equivalent (a noisy negative - the check finds about 37 % of human-faithful
+    pairs).  Statements are split as in ProofNetVerif (valid for fitting, test for scoring).  The representation and
+    classifier are the ones selected on ProofNetVerif (no selection here).  Also scored on the same test rows: the
+    probe fitted on ProofNetVerif's human labels and applied unchanged (transfer), TF-IDF, and judges when present.
+    """
+    from sklearn.feature_extraction.text import TfidfVectorizer
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.metrics import roc_auc_score
+    from leansteer.analysis.probes import _Std, _fit
+    from leansteer.analysis.sweep import ckey, clf_grid, fit_mlp, scfg
+    from leansteer.analysis.verif import _feats, _reps, rkey
+    from leansteer.run.prove import statement_key
+    from leansteer.run.verif import load_verif
+    run = Run(cfg); sc = scfg(cfg); seed = int(cfg["analysis"]["seed"]); max_iter = int(cfg["analysis"]["max_iter"])
+    root, hroot = run.root / "verif_own", run.root / "verif"
+    sel = json.loads((hroot / "results.json").read_text())["selected"]
+    rep = next(r for r in _reps() if rkey(r) == sel["rkey"]); clf = next(c for c in clf_grid(sc) if ckey(c) == sel["ckey"])
+    cv = pd.DataFrame([json.loads(l) for l in (hroot / "cv_results.jsonl").read_text().splitlines()])
+    ver = json.loads((root / "verified.json").read_text()) if (root / "verified.json").exists() else {}
+    hv = load_verif(); hy = hv.correct.to_numpy().astype(int); hva = np.flatnonzero(hv.split == "valid")
+    out = {"selected": {"rkey": sel["rkey"], "ckey": sel["ckey"]}, "models": {}}
+    rng = np.random.default_rng(seed)
+    for model in cfg["models"]:
+        lp = root / f"labels_{model}.parquet"
+        if not lp.exists() or not (root / model / "done.json").exists():
+            continue
+        g = pd.read_parquet(lp); g = g[g.statement.notna()].reset_index(drop=True)        # row i <-> activation row i
+        if len(g) != json.loads((root / model / "done.json").read_text())["n"]:
+            log.warning("[%s] labels and activations disagree in length; skipped", model); continue
+        lv = pd.to_numeric(g.level, errors="coerce")
+        g["y"] = ((lv >= 1) & (g.informative == True)).astype(int)
+        key = lambda s: statement_key((lambda st: st if st.endswith("sorry") else re.sub(r":=.*$", "", st) + " := by sorry")(" ".join(s.split())))
+        g["verdict"] = [ver.get(key(s), {}).get("verdict") for s in g.statement]
+        use = lv.notna().to_numpy()
+        tr, te = np.flatnonzero(use & (g.split == "valid").to_numpy()), np.flatnonzero(use & (g.split == "test").to_numpy())
+        y = g.y.to_numpy()
+        res = {"n_generated": int(len(g)), "elaborate_with_reference": int(use.sum()), "equivalent": int(y[use].sum()), "n_fit": int(len(tr)), "n_test": int(len(te)),
+               "pos_fit": int(y[tr].sum()), "pos_test": int(y[te].sum()), "greedy": {"n": int((use & g.greedy.to_numpy()).sum()), "equivalent": int(y[use & g.greedy.to_numpy()].sum())},
+               "prover": {"proved": int((g.verdict[use] == "Proved").sum()), "proved_and_equivalent": int(((g.verdict == "Proved") & (g.y == 1))[use].sum())}}
+        if min(y[tr].sum(), y[te].sum()) < 10:
+            out["models"][model] = res; continue
+        ep = cv[(cv.model == model) & (cv.rkey == sel["rkey"]) & (cv.ckey == sel["ckey"])].epochs.iloc[0]
+
+        def fit_score(froot, rows_tr, ytr, froot_te, rows_te):
+            Ftr, _, meta = _feats(froot, model, rep, rows_tr, rows_tr[:1], ytr, seed)
+            if rep["kind"] == "heads":      # same heads on the scored rows
+                idx = json.loads((froot_te / model / "index.json").read_text()); dh = int(idx["head_dim"])
+                X = np.load(froot_te / model / "heads_stmt_mean.npy", mmap_mode="r")
+                Z = np.asarray(X[np.sort(rows_te)]).astype(np.float32)[np.argsort(np.argsort(rows_te))].reshape(len(rows_te), X.shape[1], -1, dh)
+                tops = [(int(h[1:].split("H")[0]) - 1, int(h.split("H")[1])) for h in meta["all_heads"]]
+                Fte = np.concatenate([Z[:, l, h] for l, h in tops], axis=1)
+            else:
+                X = np.load(froot_te / model / f"resid_{rep['anchor']}.npy", mmap_mode="r")
+                Fte = np.asarray(X[np.sort(rows_te), meta["layer"]]).astype(np.float32)[np.argsort(np.argsort(rows_te))]
+            std = _Std(Ftr); Ftr, Fte = std(Ftr).astype(np.float32), std(Fte).astype(np.float32)
+            if clf["clf"] == "linear":
+                return _fit(Ftr, ytr, clf["C"], max_iter).decision_function(Fte)
+            return fit_mlp(Ftr, ytr, None, None, clf["hidden"], clf["wd"], clf["dropout"], sc, seed, fixed_epochs=int(ep))[2](Fte)
+        S = {"probe (fitted on own formalizations)": fit_score(root, tr, y[tr], root, te),
+             "probe (fitted on ProofNetVerif human labels, transferred)": fit_score(hroot, hva, hy[hva], root, te)}
+        txt = (g.nl + " ||| " + g.statement).to_numpy()
+        vec = TfidfVectorizer(ngram_range=(1, 2), min_df=2, sublinear_tf=True).fit(txt[tr])
+        S["tfidf"] = LogisticRegression(C=1.0, class_weight="balanced", max_iter=2000).fit(vec.transform(txt[tr]), y[tr]).decision_function(vec.transform(txt[te]))
+        for p in sorted((run.root / "judge").glob(f"verif_own_{model}.*.jsonl")):
+            if p.name.endswith("input.jsonl"):
+                continue
+            rows = {json.loads(l)["uid"]: json.loads(l) for l in p.read_text().splitlines() if l.strip()}
+            if all(u in rows for u in g.uid[te]):
+                S[f"judge:{p.name.split('.')[1]}:direct"] = np.array([rows[u]["direct"] for u in g.uid[te]])
+        gt = g.id.to_numpy()[te]; ids = np.unique(gt); rows_of = {q: np.flatnonzero(gt == q) for q in ids}
+        boots = [np.concatenate([rows_of[q] for q in rng.choice(ids, len(ids), replace=True)]) for _ in range(1000)]
+        boots = [b for b in boots if 0 < y[te][b].sum() < len(b)]
+        res["scores"] = {}
+        for name, s in S.items():
+            bb = np.array([roc_auc_score(y[te][b], s[b]) for b in boots]); top = np.argsort(-s)[: int(round(0.3 * len(s)))]
+            res["scores"][name] = {"auc": float(roc_auc_score(y[te], s)), "ci": [float(np.quantile(bb, 0.025)), float(np.quantile(bb, 0.975))],
+                                   "precision_top30": float(y[te][top].mean()), "base_rate": float(y[te].mean())}
+        out["models"][model] = res
+        log.info("[verif_own_eval/%s] %s", model, {k: round(v["auc"], 3) for k, v in res["scores"].items()})
+    write_json(root / "eval.json", out)
+    return out

@@ -14,7 +14,7 @@ import yaml
 from leansteer import config  # noqa: F401
 from leansteer.experiment import load_config
 
-STAGES = ("verif-gen", "verif-own-label", "equiv-validate", "verif-collect", "verif-eval", "verif-modernbert", "verif-judge-prep", "vacuity-prep", "vacuity-eval", "prove-custom-gen", "prove-custom-verify", "tracer-label", "tracer-probe", "modernbert-global", "sweep", "ext-syc", "ext-signals", "rescore", "judge-prep", "holdout-syc", "selectivity", "abstain-heads", "holdout-gen", "holdout-eval", "patch", "patch-eval", "data", "download", "collect", "collect-tf", "probe", "probe-tf", "steer", "prove-gen", "prove-verify",
+STAGES = ("verif-own-eval", "verif-own-judge-prep", "verif-gen", "verif-own-label", "equiv-validate", "verif-collect", "verif-eval", "verif-modernbert", "verif-judge-prep", "vacuity-prep", "vacuity-eval", "prove-custom-gen", "prove-custom-verify", "tracer-label", "tracer-probe", "modernbert-global", "sweep", "ext-syc", "ext-signals", "rescore", "judge-prep", "holdout-syc", "selectivity", "abstain-heads", "holdout-gen", "holdout-eval", "patch", "patch-eval", "data", "download", "collect", "collect-tf", "probe", "probe-tf", "steer", "prove-gen", "prove-verify",
           "controls", "uncertainty", "abstain", "modernbert-tf", "transfer", "ext-collect", "ext-generate", "ext-prove-gen", "ext-prove-verify", "ext-eval", "steer-variant", "prove-variant-gen", "prove-variant-verify", "collect-heads", "probe-heads", "steer-heads", "prove-heads-gen", "prove-heads-verify", "baselines", "modernbert", "relabel-select", "relabel-gen", "relabel-verify", "relabel-eval", "report", "all")
 
 
@@ -147,6 +147,17 @@ def main(argv=None) -> int:
             from leansteer.run.verif import run_verif_collect, run_verif_gen
             for m in cfg["models"]:
                 be = get_backend(cfg, m); run_verif_gen(cfg, m, be); run_verif_collect(cfg, m, be, own=True)
+        elif stage == "verif-own-eval":
+            from leansteer.analysis.equiv import run_verif_own_eval
+            print(json.dumps(run_verif_own_eval(cfg), indent=1))
+        elif stage == "verif-own-judge-prep":
+            from leansteer.experiment import Run
+            import pandas as pd
+            rr = Run(cfg).root
+            for m in cfg["models"]:
+                gg = pd.read_parquet(rr / "verif_own" / f"labels_{m}.parquet"); gg = gg[gg.pred_ok == True]
+                (rr / "judge" / f"verif_own_{m}.input.jsonl").write_text("\n".join(json.dumps({"uid": r.uid, "nl": r.nl, "lean": r.statement}) for r in gg.itertuples()) + "\n")
+                print(m, len(gg))
         elif stage == "verif-own-label":
             from leansteer.analysis.equiv import run_verif_own_label
             print(json.dumps(run_verif_own_label(cfg), indent=1))
