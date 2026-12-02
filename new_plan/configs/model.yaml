@@ -1,0 +1,18 @@
+registry: leansteer/models/registry.py
+loader: leansteer.run.collect.get_backend -> leansteer.models.backend.HFBackend
+primary: goedel
+models:
+  goedel:
+    hf_id: Goedel-LM/Goedel-Formalizer-V2-8B
+  kimina:
+    hf_id: AI-MO/Kimina-Autoformalizer-7B
+  herald:
+    hf_id: FrenzyMath/Herald_translator
+  stepfun:
+    hf_id: stepfun-ai/StepFun-Formalizer-7B
+dtype: bfloat16
+hf_cache: /scratch/datasets/.cache/huggingface (shared, offline)
+prover:
+  hf_id: deepseek-ai/DeepSeek-Prover-V2-7B
+  role: proof search only; every proof is re-checked by Lean
+  runner: leansteer.cli prove-custom-gen (vLLM, env bmuq)

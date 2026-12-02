@@ -1,0 +1,26 @@
+"""python -m flp.cli <stage> --config configs/pilot.yaml"""
+import argparse
+import json
+import logging
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("stage", choices=["prepare", "generate", "elaborate", "certify-cheap", "prover-export", "prover-import", "finalize", "stats",
+                                      "extract", "probe", "report"])
+    ap.add_argument("--config", default="configs/pilot.yaml")
+    ap.add_argument("--models", nargs="*")
+    a = ap.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    from flp import build
+    cfg = build.load_cfg(a.config)
+    if a.stage in ("extract", "probe", "report"):
+        from flp import activations, probes, report
+        out = {"extract": lambda: activations.extract(cfg, a.models), "probe": lambda: probes.run(cfg, a.models), "report": lambda: report.write(cfg)}[a.stage]()
+    else:
+        out = getattr(build, {"certify-cheap": "certify_cheap", "prover-export": "prover_export", "prover-import": "prover_import", "stats": "statistics"}.get(a.stage, a.stage))(cfg)
+    print(json.dumps(out, indent=1, ensure_ascii=False, default=str)[:6000])
+
+
+if __name__ == "__main__":
+    main()

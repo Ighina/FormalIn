@@ -1,0 +1,56 @@
+# Pilot configuration.  Everything an experiment needs is here; nothing is hard-coded in the source.
+project:
+  name: lean_faithfulness_probing
+  run: pilot_v1
+  seed: 42
+  data_root: /scratch/users/iacopog/leansteer/new_plan      # large artefacts: <data_root>/<run>/
+model:
+  source: existing                      # leansteer.models.registry
+  primary: goedel                       # Goedel-LM/Goedel-Formalizer-V2-8B
+  also: [kimina, herald, stepfun]       # same pipeline, reported separately
+  prompt_template: retrospective_pair
+  activation_position: final_input_token
+  extract_all_layers: true
+  dtype: bfloat16
+  batch_size: 16
+datasets:
+  - {name: miniF2F, root: /scratch/users/iacopog/leansteer/external/minif2f, version: "hf:Tonic/MiniF2F@2026-12-02", pilot_size: 100}
+  - {name: Lean-Workbook, root: /scratch/users/iacopog/leansteer/external/leanworkbook, version: "hf:internlm/Lean-Workbook@2026-12-02 (split lean_workbook)",
+     pilot_size: 400, with_source_proof: 300}       # 300 sampled among problems that ship a proof, 100 among the rest
+lean:
+  project_dir: /scratch/datasets/lean-stockfish/mathlib      # Lean 4.33.1 + Mathlib, read-only; called without lake
+  tmp_dir: /scratch/users/iacopog/leansteer/tmp
+  workers: 96
+  batch: 8
+  timeout: 1200
+taxonomy:
+  categories: [T1, T2, T3, T4, T5, T6, T7]
+  pilot_categories: [T1, T2, T3, T4]
+  per_subtype: 1                        # candidates kept per (original, subtype)
+  per_category: 4                       # ... and per (original, category)
+  controls_per_original: 3
+validation:
+  strict: true
+  require_lean_parse: true
+  require_elaboration: true
+  require_formal_non_equivalence: true
+  require_formal_equivalence_for_controls: true
+  unresolved_policy: exclude_from_primary_dataset
+  llm_judging_as_certificate: false
+  prover:                               # proof *search* only; every proof is re-checked by Lean
+    leansteer_config: configs/context.yaml
+    run_name: flp_pilot_v1
+    samples: 2
+splitting: {train: 0.70, validation: 0.15, test: 0.15, group_by: example_id}
+probe:
+  architecture: linear
+  C: [0.001, 0.01, 0.1, 1.0]            # chosen on validation
+  random_seeds: [42, 123, 456]
+  settings: [taxonomy_specific, joint]
+  evaluate_all_layers: true
+evaluation:
+  metrics: [accuracy, precision, recall, f1, auroc, auprc]
+  bootstrap: 1000
+  cross_taxonomy: true
+  cross_dataset: true
+  equivalent_controls: true

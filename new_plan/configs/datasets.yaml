@@ -1,0 +1,32 @@
+datasets:
+- name: miniF2F
+  source: hf:Tonic/MiniF2F
+  file: minif2f.jsonl
+  downloaded: '2026-12-02'
+  rows: 488
+  fields:
+  - name
+  - split
+  - informal_prefix
+  - formal_statement
+  - goal
+  - header
+  lean_of_source: Lean 4, older Mathlib (uses `∑ x in s`)
+  local: /scratch/users/iacopog/leansteer/external/minif2f
+- name: Lean-Workbook
+  source: hf:internlm/Lean-Workbook
+  file: lean_workbook.json
+  downloaded: '2026-12-02'
+  rows: 140214
+  split_used: lean_workbook (57,321 rows; 4,914 with a proof)
+  fields:
+  - natural_language_statement
+  - answer
+  - tags
+  - formal_statement
+  - split
+  - proof
+  lean_of_source: Lean v4.8.0-rc1
+  local: /scratch/users/iacopog/leansteer/external/leanworkbook
+  note: formal statements are model-written and were not human-verified; 'trusted'
+    means 'as published'
