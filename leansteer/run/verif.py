@@ -64,7 +64,10 @@ def run_verif_gen(cfg: dict, model: str, backend: Optional[HFBackend] = None) ->
     if cfg.get("limit"):
         df = df.head(int(cfg["limit"]))
     backend = backend or get_backend(cfg, model)
-    k, bs, mx = int(vc.get("samples", 7)), int(vc.get("gen_batch_size", 8)), int(vc.get("max_new_tokens", 768))
+    # a model that reasons before answering (StepFun) needs room for the reasoning: with 768 tokens it never reached
+    # its Lean statement (3 statements out of 364 responses on 2026-12-01)
+    thinking = bool(getattr(backend.spec, "thinking", False))
+    k, bs, mx = int(vc.get("samples", 7)), int(vc.get("gen_batch_size", 4 if thinking else 8)), int(vc.get("max_new_tokens", 3072 if thinking else 768))
     rows = []
     for i0 in tqdm(range(0, len(df), bs), desc=f"verif gen {model}"):
         d = df.iloc[i0:i0 + bs]; prompts = [backend.prompt(x) for x in d.nl_statement]
