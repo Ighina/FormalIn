@@ -1,0 +1,356 @@
+{
+ "source_examples": 500,
+ "originals_faithful": 445,
+ "originals_proved": 217,
+ "originals_by_dataset": {
+  "Lean-Workbook": 400,
+  "miniF2F": 100
+ },
+ "candidates": 4711,
+ "by_taxonomy": {
+  "EQ": 833,
+  "T1": 1167,
+  "T2": 1038,
+  "T3": 891,
+  "T4": 782
+ },
+ "by_subtype": {
+  "EQ/and_comm": 27,
+  "EQ/eq_symm": 360,
+  "EQ/hypothesis_rename": 225,
+  "EQ/hypothesis_reorder": 104,
+  "EQ/or_comm": 17,
+  "EQ/relation_flip": 100,
+  "T1/coefficient_replacement": 110,
+  "T1/constant_replacement": 365,
+  "T1/exponent_replacement": 112,
+  "T1/index_modification": 55,
+  "T1/sign_modification": 370,
+  "T1/variable_substitution": 155,
+  "T2/add_sub": 264,
+  "T2/direction_reversal": 62,
+  "T2/equality_inequality": 393,
+  "T2/max_min": 1,
+  "T2/mul_div": 257,
+  "T2/strictness": 61,
+  "T3/and_or": 68,
+  "T3/converse": 197,
+  "T3/implication_reversal": 38,
+  "T3/negation_insertion": 492,
+  "T3/negation_removal": 5,
+  "T3/quantifier_swap": 78,
+  "T3/scope_change": 13,
+  "T4/condition_modification": 196,
+  "T4/hypothesis_deletion": 232,
+  "T4/hypothesis_insertion": 264,
+  "T4/hypothesis_strengthening": 25,
+  "T4/hypothesis_weakening": 65
+ },
+ "by_level": {
+  "P1": 2048,
+  "P2": 1240,
+  "P3": 1423
+ },
+ "parse_success_rate": 0.9995754616854171,
+ "elaboration_success_rate": 0.8991721502865634,
+ "semantic_validation": {
+  "confirmed_equivalent": 1089,
+  "confirmed_non_equivalent": 612,
+  "elaboration_failed": 475,
+  "parse_failed": 2,
+  "unresolved": 2533
+ },
+ "certificate_kind": {
+  "both_true": 321,
+  "interderivable": 768,
+  "truth_value": 612
+ },
+ "groups": {
+  "equivalent_control": 727,
+  "failed": 477,
+  "perturbation_equivalent": 46,
+  "primary_unfaithful": 612,
+  "unresolved": 2533,
+  "validity_preserving": 229,
+  "validity_preserving_component_differs": 87
+ },
+ "validation_by_taxonomy": {
+  "EQ": {
+   "confirmed_equivalent": 727,
+   "elaboration_failed": 69,
+   "unresolved": 37
+  },
+  "T1": {
+   "confirmed_equivalent": 99,
+   "confirmed_non_equivalent": 198,
+   "elaboration_failed": 189,
+   "parse_failed": 1,
+   "unresolved": 680
+  },
+  "T2": {
+   "confirmed_equivalent": 60,
+   "confirmed_non_equivalent": 231,
+   "elaboration_failed": 94,
+   "parse_failed": 1,
+   "unresolved": 652
+  },
+  "T3": {
+   "confirmed_equivalent": 60,
+   "confirmed_non_equivalent": 153,
+   "elaboration_failed": 83,
+   "unresolved": 595
+  },
+  "T4": {
+   "confirmed_equivalent": 143,
+   "confirmed_non_equivalent": 30,
+   "elaboration_failed": 40,
+   "unresolved": 569
+  }
+ },
+ "groups_by_taxonomy": {
+  "EQ": {
+   "equivalent_control": 727,
+   "failed": 69,
+   "unresolved": 37
+  },
+  "T1": {
+   "failed": 190,
+   "perturbation_equivalent": 21,
+   "primary_unfaithful": 198,
+   "unresolved": 680,
+   "validity_preserving": 78
+  },
+  "T2": {
+   "failed": 95,
+   "perturbation_equivalent": 8,
+   "primary_unfaithful": 231,
+   "unresolved": 652,
+   "validity_preserving": 52
+  },
+  "T3": {
+   "failed": 83,
+   "perturbation_equivalent": 5,
+   "primary_unfaithful": 153,
+   "unresolved": 595,
+   "validity_preserving": 55
+  },
+  "T4": {
+   "failed": 40,
+   "perturbation_equivalent": 12,
+   "primary_unfaithful": 30,
+   "unresolved": 569,
+   "validity_preserving": 44,
+   "validity_preserving_component_differs": 87
+  }
+ },
+ "groups_by_subtype": {
+  "EQ/and_comm": {
+   "equivalent_control": 16,
+   "failed": 2,
+   "unresolved": 9
+  },
+  "EQ/eq_symm": {
+   "equivalent_control": 297,
+   "failed": 42,
+   "unresolved": 21
+  },
+  "EQ/hypothesis_rename": {
+   "equivalent_control": 209,
+   "failed": 14,
+   "unresolved": 2
+  },
+  "EQ/hypothesis_reorder": {
+   "equivalent_control": 97,
+   "failed": 5,
+   "unresolved": 2
+  },
+  "EQ/or_comm": {
+   "equivalent_control": 13,
+   "failed": 1,
+   "unresolved": 3
+  },
+  "EQ/relation_flip": {
+   "equivalent_control": 95,
+   "failed": 5
+  },
+  "T1/coefficient_replacement": {
+   "failed": 15,
+   "perturbation_equivalent": 2,
+   "primary_unfaithful": 23,
+   "unresolved": 61,
+   "validity_preserving": 9
+  },
+  "T1/constant_replacement": {
+   "failed": 21,
+   "perturbation_equivalent": 4,
+   "primary_unfaithful": 71,
+   "unresolved": 243,
+   "validity_preserving": 26
+  },
+  "T1/exponent_replacement": {
+   "failed": 8,
+   "primary_unfaithful": 22,
+   "unresolved": 72,
+   "validity_preserving": 10
+  },
+  "T1/index_modification": {
+   "failed": 4,
+   "perturbation_equivalent": 1,
+   "primary_unfaithful": 8,
+   "unresolved": 37,
+   "validity_preserving": 5
+  },
+  "T1/sign_modification": {
+   "failed": 128,
+   "perturbation_equivalent": 13,
+   "primary_unfaithful": 51,
+   "unresolved": 157,
+   "validity_preserving": 21
+  },
+  "T1/variable_substitution": {
+   "failed": 14,
+   "perturbation_equivalent": 1,
+   "primary_unfaithful": 23,
+   "unresolved": 110,
+   "validity_preserving": 7
+  },
+  "T2/add_sub": {
+   "failed": 18,
+   "perturbation_equivalent": 5,
+   "primary_unfaithful": 54,
+   "unresolved": 168,
+   "validity_preserving": 19
+  },
+  "T2/direction_reversal": {
+   "failed": 4,
+   "primary_unfaithful": 8,
+   "unresolved": 46,
+   "validity_preserving": 4
+  },
+  "T2/equality_inequality": {
+   "failed": 41,
+   "primary_unfaithful": 117,
+   "unresolved": 227,
+   "validity_preserving": 8
+  },
+  "T2/max_min": {
+   "unresolved": 1
+  },
+  "T2/mul_div": {
+   "failed": 28,
+   "perturbation_equivalent": 3,
+   "primary_unfaithful": 47,
+   "unresolved": 161,
+   "validity_preserving": 18
+  },
+  "T2/strictness": {
+   "failed": 4,
+   "primary_unfaithful": 5,
+   "unresolved": 49,
+   "validity_preserving": 3
+  },
+  "T3/and_or": {
+   "failed": 4,
+   "primary_unfaithful": 3,
+   "unresolved": 54,
+   "validity_preserving": 7
+  },
+  "T3/converse": {
+   "failed": 10,
+   "perturbation_equivalent": 4,
+   "primary_unfaithful": 11,
+   "unresolved": 146,
+   "validity_preserving": 26
+  },
+  "T3/implication_reversal": {
+   "failed": 9,
+   "perturbation_equivalent": 1,
+   "primary_unfaithful": 1,
+   "unresolved": 23,
+   "validity_preserving": 4
+  },
+  "T3/negation_insertion": {
+   "failed": 47,
+   "primary_unfaithful": 138,
+   "unresolved": 301,
+   "validity_preserving": 6
+  },
+  "T3/negation_removal": {
+   "failed": 1,
+   "unresolved": 4
+  },
+  "T3/quantifier_swap": {
+   "failed": 9,
+   "unresolved": 60,
+   "validity_preserving": 9
+  },
+  "T3/scope_change": {
+   "failed": 3,
+   "unresolved": 7,
+   "validity_preserving": 3
+  },
+  "T4/condition_modification": {
+   "failed": 10,
+   "perturbation_equivalent": 3,
+   "primary_unfaithful": 6,
+   "unresolved": 153,
+   "validity_preserving": 20,
+   "validity_preserving_component_differs": 4
+  },
+  "T4/hypothesis_deletion": {
+   "failed": 14,
+   "perturbation_equivalent": 1,
+   "primary_unfaithful": 24,
+   "unresolved": 174,
+   "validity_preserving": 16,
+   "validity_preserving_component_differs": 3
+  },
+  "T4/hypothesis_insertion": {
+   "failed": 11,
+   "perturbation_equivalent": 8,
+   "unresolved": 167,
+   "validity_preserving": 1,
+   "validity_preserving_component_differs": 77
+  },
+  "T4/hypothesis_strengthening": {
+   "unresolved": 23,
+   "validity_preserving": 2
+  },
+  "T4/hypothesis_weakening": {
+   "failed": 5,
+   "unresolved": 52,
+   "validity_preserving": 5,
+   "validity_preserving_component_differs": 3
+  }
+ },
+ "primary_by_split": {
+  "test": {
+   "unfaithful": 86,
+   "faithful": 178
+  },
+  "train": {
+   "unfaithful": 453,
+   "faithful": 815
+  },
+  "validation": {
+   "unfaithful": 73,
+   "faithful": 179
+  }
+ },
+ "primary_by_dataset": {
+  "Lean-Workbook": {
+   "unfaithful": 561,
+   "faithful": 856
+  },
+  "miniF2F": {
+   "unfaithful": 51,
+   "faithful": 316
+  }
+ },
+ "generation_log": {
+  "no_eligible_node": 10000,
+  "not_implemented": 1479,
+  "ok": 4790,
+  "original_not_parsed": 7
+ }
+}

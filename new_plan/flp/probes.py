@@ -35,7 +35,7 @@ CATS = ["T1", "T2", "T3", "T4"]
 def frame(cfg: dict) -> pd.DataFrame:
     df = pd.DataFrame(rj(root(cfg) / "dataset.jsonl"))
     df = df[df.elaboration_status == "success"].reset_index(drop=True)
-    df["key"] = [row_key(r) for r in df.to_dict("records")]
+    df["key"] = df.perturbation_id.where(df.perturbation_id.notna(), df.example_id)      # pandas turns a missing id into NaN, which is truthy
     return df
 
 
