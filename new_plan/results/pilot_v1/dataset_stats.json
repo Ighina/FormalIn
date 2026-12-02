@@ -62,17 +62,20 @@
  },
  "certificate_kind": {
   "both_true": 321,
+  "component": 656,
   "interderivable": 768,
   "truth_value": 612
  },
  "groups": {
   "equivalent_control": 727,
   "failed": 477,
+  "flipping_if_original_true": 316,
+  "meaning_differs_validity_unknown": 340,
   "perturbation_equivalent": 46,
   "primary_unfaithful": 612,
-  "unresolved": 2533,
-  "validity_preserving": 229,
-  "validity_preserving_component_differs": 87
+  "unresolved": 1877,
+  "validity_preserving": 223,
+  "validity_preserving_component_differs": 93
  },
  "validation_by_taxonomy": {
   "EQ": {
@@ -115,30 +118,37 @@
   },
   "T1": {
    "failed": 190,
+   "flipping_if_original_true": 95,
    "perturbation_equivalent": 21,
    "primary_unfaithful": 198,
-   "unresolved": 680,
-   "validity_preserving": 78
+   "unresolved": 585,
+   "validity_preserving": 75,
+   "validity_preserving_component_differs": 3
   },
   "T2": {
    "failed": 95,
+   "flipping_if_original_true": 130,
    "perturbation_equivalent": 8,
    "primary_unfaithful": 231,
-   "unresolved": 652,
-   "validity_preserving": 52
+   "unresolved": 522,
+   "validity_preserving": 50,
+   "validity_preserving_component_differs": 2
   },
   "T3": {
    "failed": 83,
+   "flipping_if_original_true": 91,
    "perturbation_equivalent": 5,
    "primary_unfaithful": 153,
-   "unresolved": 595,
-   "validity_preserving": 55
+   "unresolved": 504,
+   "validity_preserving": 54,
+   "validity_preserving_component_differs": 1
   },
   "T4": {
    "failed": 40,
+   "meaning_differs_validity_unknown": 340,
    "perturbation_equivalent": 12,
    "primary_unfaithful": 30,
-   "unresolved": 569,
+   "unresolved": 229,
    "validity_preserving": 44,
    "validity_preserving_component_differs": 87
   }
@@ -175,84 +185,100 @@
   },
   "T1/coefficient_replacement": {
    "failed": 15,
+   "flipping_if_original_true": 12,
    "perturbation_equivalent": 2,
    "primary_unfaithful": 23,
-   "unresolved": 61,
+   "unresolved": 49,
    "validity_preserving": 9
   },
   "T1/constant_replacement": {
    "failed": 21,
+   "flipping_if_original_true": 34,
    "perturbation_equivalent": 4,
    "primary_unfaithful": 71,
-   "unresolved": 243,
+   "unresolved": 209,
    "validity_preserving": 26
   },
   "T1/exponent_replacement": {
    "failed": 8,
+   "flipping_if_original_true": 8,
    "primary_unfaithful": 22,
-   "unresolved": 72,
-   "validity_preserving": 10
+   "unresolved": 64,
+   "validity_preserving": 9,
+   "validity_preserving_component_differs": 1
   },
   "T1/index_modification": {
    "failed": 4,
+   "flipping_if_original_true": 3,
    "perturbation_equivalent": 1,
    "primary_unfaithful": 8,
-   "unresolved": 37,
+   "unresolved": 34,
    "validity_preserving": 5
   },
   "T1/sign_modification": {
    "failed": 128,
+   "flipping_if_original_true": 23,
    "perturbation_equivalent": 13,
    "primary_unfaithful": 51,
-   "unresolved": 157,
+   "unresolved": 134,
    "validity_preserving": 21
   },
   "T1/variable_substitution": {
    "failed": 14,
+   "flipping_if_original_true": 15,
    "perturbation_equivalent": 1,
    "primary_unfaithful": 23,
-   "unresolved": 110,
-   "validity_preserving": 7
+   "unresolved": 95,
+   "validity_preserving": 5,
+   "validity_preserving_component_differs": 2
   },
   "T2/add_sub": {
    "failed": 18,
+   "flipping_if_original_true": 36,
    "perturbation_equivalent": 5,
    "primary_unfaithful": 54,
-   "unresolved": 168,
+   "unresolved": 132,
    "validity_preserving": 19
   },
   "T2/direction_reversal": {
    "failed": 4,
+   "flipping_if_original_true": 12,
    "primary_unfaithful": 8,
-   "unresolved": 46,
+   "unresolved": 34,
    "validity_preserving": 4
   },
   "T2/equality_inequality": {
    "failed": 41,
+   "flipping_if_original_true": 52,
    "primary_unfaithful": 117,
-   "unresolved": 227,
-   "validity_preserving": 8
+   "unresolved": 175,
+   "validity_preserving": 7,
+   "validity_preserving_component_differs": 1
   },
   "T2/max_min": {
    "unresolved": 1
   },
   "T2/mul_div": {
    "failed": 28,
+   "flipping_if_original_true": 18,
    "perturbation_equivalent": 3,
    "primary_unfaithful": 47,
-   "unresolved": 161,
+   "unresolved": 143,
    "validity_preserving": 18
   },
   "T2/strictness": {
    "failed": 4,
+   "flipping_if_original_true": 12,
    "primary_unfaithful": 5,
-   "unresolved": 49,
-   "validity_preserving": 3
+   "unresolved": 37,
+   "validity_preserving": 2,
+   "validity_preserving_component_differs": 1
   },
   "T3/and_or": {
    "failed": 4,
+   "flipping_if_original_true": 6,
    "primary_unfaithful": 3,
-   "unresolved": 54,
+   "unresolved": 48,
    "validity_preserving": 7
   },
   "T3/converse": {
@@ -264,16 +290,19 @@
   },
   "T3/implication_reversal": {
    "failed": 9,
+   "flipping_if_original_true": 2,
    "perturbation_equivalent": 1,
    "primary_unfaithful": 1,
-   "unresolved": 23,
+   "unresolved": 21,
    "validity_preserving": 4
   },
   "T3/negation_insertion": {
    "failed": 47,
+   "flipping_if_original_true": 83,
    "primary_unfaithful": 138,
-   "unresolved": 301,
-   "validity_preserving": 6
+   "unresolved": 218,
+   "validity_preserving": 5,
+   "validity_preserving_component_differs": 1
   },
   "T3/negation_removal": {
    "failed": 1,
@@ -291,34 +320,39 @@
   },
   "T4/condition_modification": {
    "failed": 10,
+   "meaning_differs_validity_unknown": 39,
    "perturbation_equivalent": 3,
    "primary_unfaithful": 6,
-   "unresolved": 153,
+   "unresolved": 114,
    "validity_preserving": 20,
    "validity_preserving_component_differs": 4
   },
   "T4/hypothesis_deletion": {
    "failed": 14,
+   "meaning_differs_validity_unknown": 80,
    "perturbation_equivalent": 1,
    "primary_unfaithful": 24,
-   "unresolved": 174,
+   "unresolved": 94,
    "validity_preserving": 16,
    "validity_preserving_component_differs": 3
   },
   "T4/hypothesis_insertion": {
    "failed": 11,
+   "meaning_differs_validity_unknown": 165,
    "perturbation_equivalent": 8,
-   "unresolved": 167,
+   "unresolved": 2,
    "validity_preserving": 1,
    "validity_preserving_component_differs": 77
   },
   "T4/hypothesis_strengthening": {
-   "unresolved": 23,
+   "meaning_differs_validity_unknown": 16,
+   "unresolved": 7,
    "validity_preserving": 2
   },
   "T4/hypothesis_weakening": {
    "failed": 5,
-   "unresolved": 52,
+   "meaning_differs_validity_unknown": 40,
+   "unresolved": 12,
    "validity_preserving": 5,
    "validity_preserving_component_differs": 3
   }

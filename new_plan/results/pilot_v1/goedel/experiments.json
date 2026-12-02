@@ -195,6 +195,70 @@
   "n_test": 71
  },
  {
+  "name": "V1",
+  "setting": "validity_preserving",
+  "seed": 0,
+  "n_train": 527,
+  "n_val": 108,
+  "n_test": 126
+ },
+ {
+  "name": "V2",
+  "setting": "flip_to_preserving",
+  "seed": 0,
+  "n_train": 760,
+  "n_val": 143,
+  "n_test": 126
+ },
+ {
+  "name": "V3",
+  "setting": "preserving_to_flip",
+  "seed": 0,
+  "n_train": 527,
+  "n_val": 108,
+  "n_test": 154
+ },
+ {
+  "name": "V4",
+  "setting": "joint_both_kinds",
+  "seed": 42,
+  "n_train": 747,
+  "n_val": 181,
+  "n_test": 212
+ },
+ {
+  "name": "V4",
+  "setting": "joint_both_kinds",
+  "seed": 123,
+  "n_train": 747,
+  "n_val": 181,
+  "n_test": 212
+ },
+ {
+  "name": "V4",
+  "setting": "joint_both_kinds",
+  "seed": 456,
+  "n_train": 747,
+  "n_val": 181,
+  "n_test": 212
+ },
+ {
+  "name": "V5",
+  "setting": "preserving_certified_only_test",
+  "seed": 0,
+  "n_train": 527,
+  "n_val": 108,
+  "n_test": 86
+ },
+ {
+  "name": "V6",
+  "setting": "preserving_vs_controls",
+  "seed": 0,
+  "n_train": 728,
+  "n_val": 147,
+  "n_test": 168
+ },
+ {
   "name": "D1",
   "setting": "within_dataset",
   "seed": 0,
