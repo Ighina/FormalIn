@@ -6,19 +6,26 @@ import logging
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("stage", choices=["prepare", "generate", "elaborate", "certify-cheap", "prover-export", "prover-import", "finalize", "stats",
-                                      "extract", "probe", "report"])
+    ap.add_argument("stage", choices=["prepare", "generate", "elaborate", "certify-cheap", "certify-components", "prover-export", "prover-import", "finalize", "stats",
+                                      "extract", "probe", "report", "agentic"])
+    ap.add_argument("--which", default="originals")
+    ap.add_argument("--limit", type=int)
     ap.add_argument("--config", default="configs/pilot.yaml")
     ap.add_argument("--models", nargs="*")
     a = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     from flp import build
     cfg = build.load_cfg(a.config)
-    if a.stage in ("extract", "probe", "report"):
+    if a.stage == "agentic":
+        from flp import agentic
+        out = agentic.run(cfg, a.which, a.limit)
+    elif a.stage in ("extract", "probe", "report"):
         from flp import activations, probes, report
         out = {"extract": lambda: activations.extract(cfg, a.models), "probe": lambda: probes.run(cfg, a.models), "report": lambda: report.write(cfg)}[a.stage]()
     else:
-        out = getattr(build, {"certify-cheap": "certify_cheap", "prover-export": "prover_export", "prover-import": "prover_import", "stats": "statistics"}.get(a.stage, a.stage))(cfg)
+        if a.stage == "prover-export" and a.which != "originals":
+            print(json.dumps(build.prover_export(cfg, a.which), indent=1)); return
+        out = getattr(build, {"certify-cheap": "certify_cheap", "certify-components": "certify_components", "prover-export": "prover_export", "prover-import": "prover_import", "stats": "statistics"}.get(a.stage, a.stage))(cfg)
     print(json.dumps(out, indent=1, ensure_ascii=False, default=str)[:6000])
 
 

@@ -112,6 +112,23 @@ def component_decls(name: str, statement: str, comp: str, comp_new: str, limit: 
     return out
 
 
+def conclusion_component_decls(name: str, orig: str, pert: str) -> List[Decl]:
+    """For an edit of the conclusion C -> C' (same binders): ``¬ ∀ binders, (C ↔ C')``, by instantiating the
+    variables on the witness grid and discharging the hypotheses with ``norm_num``.  A pass is a point that satisfies
+    every hypothesis and at which the two conclusions disagree: the statements say different things there, whatever
+    their truth as a whole."""
+    so, sp = parse(orig), parse(pert)
+    binders = lambda st: " ".join(render(st.toks[b.lo:b.hi + 1]).strip() for b in st.binders)
+    if binders(so) != binders(sp) or not so.binders:
+        return []
+    C, C2 = render(so.toks[so.concl_lo:so.concl_hi + 1]).strip(), render(sp.toks[sp.concl_lo:sp.concl_hi + 1]).strip()
+    out = []
+    for j, tac in enumerate(witness_tactics(orig, limit=10)):
+        nm = f"{name}_{j}"
+        out.append(Decl(nm, f"theorem {nm} : ¬ (∀ {binders(so)}, (({C}) ↔ ({C2}))) := by\n  {tac}", AUTO + "\n" + BUDGET))
+    return out
+
+
 def equivalence_decls(name: str, orig: str, pert: str) -> List[Decl]:
     """P and P' as axioms, then each from the other with the weak ladder.  Returned in groups of len(EQ_LADDER)
     forward attempts followed by as many backward ones; the two axioms come first."""

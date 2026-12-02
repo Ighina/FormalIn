@@ -48,8 +48,13 @@ def experiments(df: pd.DataFrame, seeds: List[int]) -> List[dict]:
     ix = lambda m: np.flatnonzero(m)
     exps = []
 
-    def add(name, setting, tr, va, te, seed=0, **kw):
-        exps.append({"name": name, "setting": setting, "train": ix(tr), "val": ix(va), "test": ix(te), "seed": seed, **kw})
+    vp = df.group.isin(["validity_preserving", "validity_preserving_component_differs"]); vpc = df.group == "validity_preserving_component_differs"
+    y_flip = np.where(neg, 0, np.where(orig | ctl, 1, -1)).astype(np.int8)
+    y_vp = np.where(vp, 0, np.where(orig | ctl, 1, -1)).astype(np.int8)
+    y_any = np.where(neg | vp, 0, np.where(orig | ctl, 1, -1)).astype(np.int8)
+
+    def add(name, setting, tr, va, te, seed=0, y=None, **kw):
+        exps.append({"name": name, "setting": setting, "train": ix(tr), "val": ix(va), "test": ix(te), "seed": seed, "y": y_flip if y is None else y, **kw})
     for t in CATS:
         m = orig | (neg & (df.taxonomy == t))
         add(f"A_{t}", "taxonomy_specific", m & S["train"], m & S["validation"], m & S["test"], taxonomy=t)
@@ -66,6 +71,17 @@ def experiments(df: pd.DataFrame, seeds: List[int]) -> List[dict]:
         for t in CATS:
             others = neg & (df.taxonomy != t)
             add(f"C1_{t}", "cross_taxonomy", (orig | others) & S["train"], (orig | others) & S["validation"], (orig | (neg & (df.taxonomy == t))) & S["test"], seed, taxonomy=t)
+    # ---- the second negative class: the statement is still a theorem and says something else (2026-12-02)
+    add("V1", "validity_preserving", (orig | vp) & S["train"], (orig | vp) & S["validation"], (orig | vp) & S["test"], y=y_vp)
+    add("V2", "flip_to_preserving", (orig | neg) & S["train"], (orig | neg) & S["validation"], (orig | vp) & S["test"], y=y_any)
+    add("V3", "preserving_to_flip", (orig | vp) & S["train"], (orig | vp) & S["validation"], (orig | neg) & S["test"], y=y_any)
+    for seed in seeds:
+        rng = np.random.default_rng(seed + 1)
+        c = ix(neg & S["train"]); k = int((vp & S["train"]).sum())
+        bal = np.zeros(len(df), bool); bal[rng.choice(c, min(k, len(c)), replace=False)] = True
+        add("V4", "joint_both_kinds", ((orig | vp) & S["train"]) | bal, (orig | vp | neg) & S["validation"], (orig | vp | neg) & S["test"], seed, y=y_any)
+    add("V5", "preserving_certified_only_test", (orig | vp) & S["train"], (orig | vp) & S["validation"], (orig | vpc) & S["test"], y=y_vp)
+    add("V6", "preserving_vs_controls", (ctl | vp) & S["train"], (ctl | vp) & S["validation"], (ctl | vp) & S["test"], y=y_vp)
     ds = {"miniF2F": (df.dataset == "miniF2F").to_numpy(), "Lean-Workbook": (df.dataset == "Lean-Workbook").to_numpy()}
     joint = (orig | neg).to_numpy()
     for name, a, b in (("D1", "miniF2F", "miniF2F"), ("D2", "Lean-Workbook", "Lean-Workbook"), ("D3", "miniF2F", "Lean-Workbook"), ("D4", "Lean-Workbook", "miniF2F")):
@@ -91,7 +107,7 @@ def _layer_job(path: str, layer: int, y: np.ndarray, exps: List[dict], Cs: List[
     X = np.asarray(np.load(path, mmap_mode="r")[:, layer]).astype(np.float32)
     out = []
     for e in exps:
-        tr, va, te = e["train"], e["val"], e["test"]
+        tr, va, te = e["train"], e["val"], e["test"]; y = e["y"]
         if len(tr) < 20 or len(set(y[tr])) < 2 or len(set(y[va])) < 2 or len(set(y[te])) < 2:
             out.append({"name": e["name"], "seed": e["seed"], "layer": layer, "status": "too_few_examples"}); continue
         mu, sd = X[tr].mean(0), X[tr].std(0) + 1e-6
@@ -146,7 +162,7 @@ def run(cfg: dict, models: Optional[List[str]] = None) -> dict:
         out = R / "results" / model; out.mkdir(parents=True, exist_ok=True)
         L = int(idx["n_layers"]) + 1
         allrows = []
-        for anchor, names in (("final", None), ("lean_only_final", {"B1"}), ("lean_mean", {"B1"})):
+        for anchor, names in (("final", None), ("lean_only_final", {"B1", "V1", "V4", "V6"}), ("lean_mean", {"B1", "V1"})):
             ex = [e for e in exps if names is None or e["name"] in names]
             res = Parallel(n_jobs=min(L, 40))(delayed(_layer_job)(str(d / f"{anchor}.npy"), l, y, ex, cfg["probe"]["C"], extra_idx if anchor == "final" else {}) for l in range(L))
             for rows in res:
@@ -161,12 +177,18 @@ def run(cfg: dict, models: Optional[List[str]] = None) -> dict:
             rows = g[g.layer == best]
             e = next(x for x in exps if x["name"] == name)
             r0 = rows.iloc[0]
-            te = e["test"]; s = np.asarray(r0.test_scores)
+            te = e["test"]; s = np.asarray(r0.test_scores); y = e["y"]
             entry = {"layer": int(best), "val_auroc": float(rows.val_auroc.mean()), "seeds": int(len(rows)),
                      **{m: float(rows[m].mean()) for m in ("accuracy", "precision", "recall", "f1", "auroc", "auprc")},
                      "auroc_sd_over_seeds": float(rows.auroc.std(ddof=0)), "auroc_ci": _boot(y[te], s, df.example_id.to_numpy()[te], int(cfg["evaluation"]["bootstrap"]), 0),
-                     "n_test": int(r0.n), "n_test_unfaithful": int(r0.n_unfaithful), "confusion": r0.confusion, "n_train": int(len(e["train"])), "n_train_unfaithful": int((y[e["train"]] == 0).sum())}
+                     "n_test": int(r0.n), "n_test_unfaithful": int(r0.n_unfaithful), "confusion": r0.confusion, "n_train": int(len(e["train"])), "n_train_unfaithful": int((y[e["train"]] == 0).sum()), "setting": e["setting"]}
             if anchor == "final":
+                if name == "V4":       # joint over both kinds: each kind against the test originals
+                    grp = df.group.to_numpy()[te]; o_ = grp == "original"
+                    kinds = {"validity_flipping": grp == "primary_unfaithful", "validity_preserving": np.isin(grp, ["validity_preserving", "validity_preserving_component_differs"]),
+                             "validity_preserving_certified": grp == "validity_preserving_component_differs"}
+                    entry["per_kind"] = {k: {"n": int(m.sum()), "auroc": float(roc_auc_score(np.r_[np.ones(m.sum()), np.zeros(o_.sum())], np.r_[s[m], s[o_]])) if m.sum() and o_.sum() else None,
+                                             "called_unfaithful": float((s[m] >= 0.5).mean()) if m.sum() else None} for k, m in kinds.items()}
                 if name == "B1":       # joint probe, per-category test AUROC (faithful test originals vs that category)
                     tax = df.taxonomy.to_numpy()[te]
                     entry["per_category"] = {t: (float(roc_auc_score(1 - y[te][(tax == t) | (tax == "ORIG")], s[(tax == t) | (tax == "ORIG")])) if ((tax == t).sum() and (tax == "ORIG").sum()) else None) for t in CATS}
@@ -187,34 +209,36 @@ def run(cfg: dict, models: Optional[List[str]] = None) -> dict:
                     entry["originals_called_unfaithful"] = float((pos_s >= 0.5).mean()); entry["unfaithful_called_unfaithful"] = float((neg_s >= 0.5).mean())
             sel[f"{name}|{anchor}"] = entry
         # text-only controls on the joint setting
-        e = next(x for x in exps if x["name"] == "B1")
-        tr, va, te = e["train"], e["val"], e["test"]
-        Xs = surface(df); mu, sd = Xs[tr].mean(0), Xs[tr].std(0) + 1e-6
-        clf = _fit((Xs[tr] - mu) / sd, 1 - y[tr], 1.0, 0); ss = clf.predict_proba((Xs[te] - mu) / sd)[:, 1]
-        sel["E_surface"] = {**metrics(y[te], ss), "auroc_ci": _boot(y[te], ss, df.example_id.to_numpy()[te], 1000, 0)}
         from sklearn.feature_extraction.text import TfidfVectorizer
-        vec = TfidfVectorizer(analyzer="char_wb", ngram_range=(1, 4), min_df=2, sublinear_tf=True).fit(df.lean.to_numpy()[tr])
-        clf = _fit(vec.transform(df.lean.to_numpy()[tr]), 1 - y[tr], 1.0, 0); st = clf.predict_proba(vec.transform(df.lean.to_numpy()[te]))[:, 1]
-        sel["E_tfidf_lean"] = {**metrics(y[te], st), "auroc_ci": _boot(y[te], st, df.example_id.to_numpy()[te], 1000, 0)}
-        mb = R / "results" / "modernbert_B1.json"
-        if mb.exists():
-            sel["E_modernbert"] = json.loads(mb.read_text())
+        Xs = surface(df)
+        for en, suffix in (("B1", ""), ("V1", "_V1"), ("V6", "_V6")):
+            e = next(x for x in exps if x["name"] == en)
+            tr, va, te = e["train"], e["val"], e["test"]; y = e["y"]
+            mu, sd = Xs[tr].mean(0), Xs[tr].std(0) + 1e-6
+            clf = _fit((Xs[tr] - mu) / sd, 1 - y[tr], 1.0, 0); ss = clf.predict_proba((Xs[te] - mu) / sd)[:, 1]
+            sel["E_surface" + suffix] = {**metrics(y[te], ss), "auroc_ci": _boot(y[te], ss, df.example_id.to_numpy()[te], 1000, 0)}
+            vec = TfidfVectorizer(analyzer="char_wb", ngram_range=(1, 4), min_df=2, sublinear_tf=True).fit(df.lean.to_numpy()[tr])
+            clf = _fit(vec.transform(df.lean.to_numpy()[tr]), 1 - y[tr], 1.0, 0); st = clf.predict_proba(vec.transform(df.lean.to_numpy()[te]))[:, 1]
+            sel["E_tfidf_lean" + suffix] = {**metrics(y[te], st), "auroc_ci": _boot(y[te], st, df.example_id.to_numpy()[te], 1000, 0)}
+            mb = R / "results" / f"modernbert_{en}.json"
+            if mb.exists():
+                sel["E_modernbert" + suffix] = json.loads(mb.read_text())
         res_df.drop(columns=["test_scores", "extra"]).to_csv(out / "results_all_layers.csv", index=False)
         (out / "selected.json").write_text(json.dumps(sel, indent=1, default=float))
-        (out / "experiments.json").write_text(json.dumps([{k: (v.tolist() if isinstance(v, np.ndarray) else v) for k, v in e.items() if k not in ("train", "val", "test")} |
+        (out / "experiments.json").write_text(json.dumps([{k: (v.tolist() if isinstance(v, np.ndarray) else v) for k, v in e.items() if k not in ("train", "val", "test", "y")} |
                                                          {"n_train": len(e["train"]), "n_val": len(e["val"]), "n_test": len(e["test"])} for e in exps], indent=1))
         summary[model] = {k: round(v["auroc"], 3) for k, v in sel.items() if "auroc" in v}
         log.info("[%s] %s", model, summary[model])
     return summary
 
 
-def modernbert(cfg: dict) -> dict:
+def modernbert(cfg: dict, name: str = "B1") -> dict:
     """Fine-tuned ModernBERT on 'informal ||| Lean' for the joint setting (same rows and split as B1, seed 42)."""
     import torch
     from leansteer.analysis.modernbert import train_eval
     from leansteer.experiment import load_config
-    R = root(cfg); df = frame(cfg); y = df.label.fillna(-1).astype(int).to_numpy()
-    e = next(x for x in experiments(df, [int(cfg["probe"]["random_seeds"][0])]) if x["name"] == "B1")
+    R = root(cfg); df = frame(cfg)
+    e = next(x for x in experiments(df, [int(cfg["probe"]["random_seeds"][0])]) if x["name"] == name); y = e["y"].astype(int)
     txt = (df.natural_language + " ||| " + df.lean).to_numpy()
     lcfg = load_config(str(Path(__file__).resolve().parents[2] / cfg["validation"]["prover"]["leansteer_config"]))
     mb = {**lcfg["modernbert"], "max_length": 512, "epochs": 6}
@@ -223,5 +247,5 @@ def modernbert(cfg: dict) -> dict:
                    "cuda" if torch.cuda.is_available() else "cpu", int(cfg["probe"]["random_seeds"][0]))
     s = np.asarray(r["test_scores"]); p = 1 / (1 + np.exp(-s)) if (s.min() < 0 or s.max() > 1) else s
     out = {**metrics(y[e["test"]], p), "auroc_ci": _boot(y[e["test"]], p, df.example_id.to_numpy()[e["test"]], 1000, 0), "val_auroc": r.get("best_val_auc")}
-    (R / "results").mkdir(exist_ok=True); (R / "results" / "modernbert_B1.json").write_text(json.dumps(out, default=float))
+    (R / "results").mkdir(exist_ok=True); (R / "results" / f"modernbert_{name}.json").write_text(json.dumps(out, default=float))
     return out

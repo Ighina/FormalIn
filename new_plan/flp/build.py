@@ -191,6 +191,43 @@ def certify_cheap(cfg: dict) -> dict:
     return {"attempts": len(decls), "proofs": dict(Counter(k.split("|")[-1] for k in proofs))}
 
 
+def certify_components(cfg: dict) -> dict:
+    """Componentwise difference for conclusion edits (hypothesis edits are handled in certify_cheap)."""
+    R, proofs = root(cfg), _proofs(root(cfg))
+    origs = {o["example_id"] for o in rj(R / "originals.jsonl") if o.get("elaboration_status") == "success"}
+    decls, meta = [], []
+    for c in rj(R / "candidates.jsonl"):
+        pid = c["perturbation_id"]
+        if c.get("elaboration_status") != "success" or c["example_id"] not in origs or c["region"] != "conclusion" or c["taxonomy"] == "EQ" or f"{pid}|component" in proofs:
+            continue
+        try:
+            ds = V.conclusion_component_decls(_lid(pid + "cc"), c["original_lean"], c["perturbed_lean"])
+        except Exception:
+            ds = []
+        for d in ds:
+            decls.append(d); meta.append((f"{pid}|component", d))
+    # ... and without the hypotheses: the two conclusions are different predicates of their variables (they may
+    # still agree wherever the hypotheses hold - which is exactly the case when both statements are theorems)
+    from flp.lean_syntax import parse, render
+    for c in rj(R / "candidates.jsonl"):
+        pid = c["perturbation_id"]
+        if c.get("elaboration_status") != "success" or c["example_id"] not in origs or c["region"] != "conclusion" or c["taxonomy"] == "EQ" or f"{pid}|component_free" in proofs:
+            continue
+        try:
+            so, sp = parse(c["original_lean"]), parse(c["perturbed_lean"])
+            ds = V.component_decls(_lid(pid + "cf"), c["original_lean"], render(so.toks[so.concl_lo:so.concl_hi + 1]).strip(), render(sp.toks[sp.concl_lo:sp.concl_hi + 1]).strip())
+        except Exception:
+            ds = []
+        for d in ds:
+            decls.append(d); meta.append((f"{pid}|component_free", d))
+    n0 = sum(k.endswith("|component") for k in proofs)
+    for (key, d), r in zip(meta, _run(cfg, decls)):
+        if r.accepted and key not in proofs and set(r.axioms) <= V.STD_AXIOMS:
+            proofs[key] = {"proof": d.text, "source": "ladder", "options": d.options}
+    (R / "proofs.json").write_text(json.dumps(proofs, ensure_ascii=False))
+    return {"attempts": len(decls), "candidates_tried": len({k for k, _ in meta}), "component_proofs": sum(k.endswith("|component") for k in proofs), "new": sum(k.endswith("|component") for k in proofs) - n0, "component_free": sum(k.endswith("|component_free") for k in proofs)}
+
+
 def _equiv_job(args):
     from flp.lean import run_file
     e, name, orig, pert = args
@@ -207,8 +244,10 @@ def _equiv_job(args):
 
 
 # ---------------------------------------------------------------------------------------------------- neural prover
-def prover_export(cfg: dict) -> dict:
-    """Statements still without a proof go to the DeepSeek prover through leansteer's ``prove-custom-gen``."""
+def prover_export(cfg: dict, rnd: str = "flp") -> dict:
+    """Statements still without a proof go to the DeepSeek prover through leansteer's ``prove-custom-gen``.
+    ``rnd`` names the directory of this round (``flp`` = first round, 2 samples; later rounds ask for more samples and
+    skip perturbations whose original is still unproved, since no certificate could be completed for them)."""
     from leansteer import config as lsc
     R, proofs = root(cfg), _proofs(root(cfg))
     origs = {o["example_id"]: o for o in rj(R / "originals.jsonl") if o.get("elaboration_status") == "success"}
@@ -222,8 +261,10 @@ def prover_export(cfg: dict) -> dict:
             continue
         if f"{pid}|fwd" in proofs and f"{pid}|bwd" in proofs:
             continue                                   # already shown equivalent to its original
+        if rnd != "flp" and (f"{c['example_id']}|P" not in proofs or c["taxonomy"] == "EQ"):
+            continue
         stmts[pid] = {"key": pid, "statement": c["perturbed_lean"], "nl": "the formal statement below holds", "negation": V.neg_sig(c["perturbed_lean"], "not_" + parse(c["perturbed_lean"]).name + "_full") + " := by sorry"}
-    d = lsc.run_dir(cfg["validation"]["prover"]["run_name"]) / "flp"; d.mkdir(parents=True, exist_ok=True)
+    d = lsc.run_dir(cfg["validation"]["prover"]["run_name"]) / rnd; d.mkdir(parents=True, exist_ok=True)
     (d / "statements.json").write_text(json.dumps(stmts, ensure_ascii=False))
     return {"statements": len(stmts), "originals": sum(k.endswith("|P") for k in stmts), "dir": str(d)}
 
@@ -232,11 +273,14 @@ def prover_import(cfg: dict) -> dict:
     """Read the prover's candidates, keep the proof text, and let Lean decide."""
     from leansteer import config as lsc
     from leansteer.run.prove import extract_candidate, read_candidates
+    from flp import guard
     R, proofs = root(cfg), _proofs(root(cfg))
-    d = lsc.run_dir(cfg["validation"]["prover"]["run_name"]) / "flp"
-    stmts = json.loads((d / "statements.json").read_text())
-    decls, meta = [], []
-    for c in read_candidates(d):
+    base = lsc.run_dir(cfg["validation"]["prover"]["run_name"])
+    decls, meta, cands, stmts, glog = [], [], [], {}, []
+    for d in sorted(p for p in base.iterdir() if (p / "statements.json").exists()):
+        st_d = json.loads((d / "statements.json").read_text()); stmts.update(st_d)
+        cands += [c for c in read_candidates(d) if c["key"] in st_d]
+    for c in cands:
         s = stmts.get(c["key"])
         if s is None:
             continue
@@ -249,14 +293,20 @@ def prover_import(cfg: dict) -> dict:
             body = V.proof_body(code) if code else None
             if not body:
                 continue
+            ok, why = guard.check(target, code, body)          # the prover must not have altered the statement
+            if not ok:
+                glog.append({"key": key, "sample": j, "reasons": why}); continue
             n = f"{_lid(key)}_{j}"
             sig = V.sig_named(s["statement"], n) if c["kind"] == "dir" else V.neg_sig(s["statement"], n)
             decls.append(Decl(n, f"{sig} := by\n{V._indent(body)}", V.AUTO)); meta.append((key, body))
     for (key, body), r in zip(meta, _run(cfg, decls)):
         if r.accepted and key not in proofs and set(r.axioms) <= V.STD_AXIOMS:
             proofs[key] = {"proof": body, "source": "deepseek-prover-v2, checked by Lean"}
+    proofs = {**_proofs(R), **{k: v for k, v in proofs.items() if k not in _proofs(R)}}      # another searcher may have written meanwhile
     (R / "proofs.json").write_text(json.dumps(proofs, ensure_ascii=False))
-    return {"checked": len(decls), "proofs": dict(Counter(k.split("|")[-1] for k in proofs)), "by_source": dict(Counter(v["source"][:8] for v in proofs.values()))}
+    wj(R / "guard_log_prover.jsonl", glog)
+    return {"checked": len(decls), "guard_rejected": len(glog), "guard_reasons": dict(Counter(r for g in glog for r in g["reasons"])),
+            "proofs": dict(Counter(k.split("|")[-1] for k in proofs)), "by_source": dict(Counter(v["source"][:8] for v in proofs.values()))}
 
 
 # ----------------------------------------------------------------------------------------------------------- finalize
@@ -286,9 +336,10 @@ def finalize(cfg: dict) -> dict:
             ax = [Decl(f"{n}_axo", "axiom" + V.sig_named(P, f"{n}_axo")[len("theorem"):], V.AUTO), Decl(f"{n}_axp", "axiom" + V.sig_named(P2, f"{n}_axp")[len("theorem"):], V.AUTO)]
             kinds.append(("interderivable", ax + [V.tactic_decl(f"{n}_f", V.sig_named(P2, f"{n}_f"), f["proof"].format(L=f"{n}_axo")),
                                                  V.tactic_decl(f"{n}_b", V.sig_named(P, f"{n}_b"), b["proof"].format(L=f"{n}_axp"))]))
-        if proofs.get(f"{pid}|component"):
-            txt = proofs[f"{pid}|component"]["proof"]; nm = txt.split()[1]
-            kinds.append(("component", [Decl(nm, txt, V.BUDGET)]))
+        for ck in ("component", "component_free"):
+            if proofs.get(f"{pid}|{ck}"):
+                txt = proofs[f"{pid}|{ck}"]["proof"]; nm = txt.split()[1]
+                kinds.append((ck, [Decl(nm, txt, proofs[f"{pid}|{ck}"].get("options", V.BUDGET))]))
         plan[pid] = kinds
     # one Lean file per certificate (axioms and helper theorems must share a file)
     from concurrent.futures import ProcessPoolExecutor
@@ -318,15 +369,24 @@ def finalize(cfg: dict) -> dict:
             status, kind, group = "confirmed_equivalent", "interderivable", "equivalent_control" if c["taxonomy"] == "EQ" else "perturbation_equivalent"
         elif "both_true" in k:
             status, kind = "confirmed_equivalent", "both_true"
-            group = "equivalent_control" if c["taxonomy"] == "EQ" else "validity_preserving_component_differs" if "component" in k else "validity_preserving"
+            group = "equivalent_control" if c["taxonomy"] == "EQ" else "validity_preserving_component_differs" if ("component" in k or "component_free" in k) else "validity_preserving"
+        elif "component" in k and c["taxonomy"] != "EQ":
+            # the edited part provably differs at a point, but neither the truth nor the falsity of P' is established
+            # For a conclusion edit this is a point that satisfies the hypotheses and where C and C' disagree: if the
+            # original is a theorem (not proved here), P' is false.  A truth flip, conditional on the source being right.
+            status, kind, group = "unresolved", "component", "flipping_if_original_true" if c["region"] == "conclusion" else "meaning_differs_validity_unknown"
         else:
             status, kind, group = "unresolved", None, "unresolved"
         label = 0 if group == "primary_unfaithful" else 1 if group == "equivalent_control" else None
+        # the second negative class (2026-12-02): the statement is still a theorem, or its truth is open, and it says
+        # something else.  ``unfaithful_kind`` never changes ``label`` / ``semantic_validation`` of the strict set.
+        ukind = {"primary_unfaithful": "validity_flipping", "validity_preserving_component_differs": "validity_preserving_certified",
+                 "validity_preserving": "validity_preserving_uncertified", "meaning_differs_validity_unknown": "meaning_differs_validity_unknown", "flipping_if_original_true": "validity_flipping_conditional"}.get(group)
         rows.append({"example_id": c["example_id"], "perturbation_id": pid, "dataset": c["dataset"], "split": c["split"], "taxonomy": c["taxonomy"], "subtype": c["subtype"],
                      "level": c["level"], "natural_language": origs[c["example_id"]]["natural_language"], "lean": c["perturbed_lean"], "original_lean": c["original_lean"],
                      "transformation_seed": c["transformation_seed"], "node": c["node"], "replacement": c["replacement"], "region": c["region"], "n_nodes": c["n_nodes"], "n_ops": c["n_ops"],
                      "parse_status": c.get("parse_status"), "elaboration_status": c.get("elaboration_status"), "semantic_validation": status, "certificate_kind": kind,
-                     "component_differs": "component" in k, "original_proved": f"{c['example_id']}|P" in proofs, "group": group, "label": label})
+                     "component_differs": "component" in k or "component_free" in k, "difference_certificate": "point_under_hypotheses" if ("component" in k and c["region"] == "conclusion") else "hypothesis_point" if "component" in k else "conclusion_point_any" if "component_free" in k else None, "unfaithful_kind": ukind, "original_proved": f"{c['example_id']}|P" in proofs, "group": group, "label": label})
         for kk, text in k.items():
             certs.append({"perturbation_id": pid, "kind": kk, "lean": text})
     wj(R / "dataset.jsonl", rows); wj(R / "certificates.jsonl", certs)

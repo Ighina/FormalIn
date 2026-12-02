@@ -78,6 +78,27 @@ def write(cfg: dict) -> dict:
             if k in sel and sel[k].get("auroc") is not None:
                 ci = sel[k].get("auroc_ci") or [None, None]
                 L.append(f"| {lab} | {_f(sel[k]['auroc'])} [{_f(ci[0])}, {_f(ci[1])}] |")
+        if "V1|final" in sel:
+            L += ["", "### Second negative class: the statement is still a theorem and says something else", "",
+                  "Negatives: perturbations with Lean proofs of both the original and the perturbed statement, not interderivable with the original. No truth value separates them from the originals.", "",
+                  "| experiment | train (neg) | test (neg) | AUROC [95% CI] | recall | precision |", "|---|---|---|---|---|---|"]
+            lab = {"V1": "V1 trained and tested on validity-preserving edits", "V2": "V2 trained on truth-flipping, tested on validity-preserving", "V3": "V3 trained on validity-preserving, tested on truth-flipping",
+                   "V4": "V4 trained on both kinds, tested on both", "V5": "V5 as V1, test negatives restricted to those with a difference certificate", "V6": "V6 validity-preserving edits vs equivalent rewrites (both edited, both true)"}
+            for k_, t_ in lab.items():
+                for anchor, an in (("final", ""), ("lean_only_final", " — Lean statement alone")):
+                    v = sel.get(f"{k_}|{anchor}")
+                    if v:
+                        ci = v.get("auroc_ci") or [None, None]
+                        L.append(f"| {t_}{an} | {v['n_train']} ({v['n_train_unfaithful']}) | {v['n_test']} ({v['n_test_unfaithful']}) | {_f(v['auroc'])} [{_f(ci[0])}, {_f(ci[1])}] | {_f(v['recall'])} | {_f(v['precision'])} |")
+            for suffix, t_ in (("_V1", "V1 rows"), ("_V6", "V6 rows")):
+                for k_, n_ in (("E_modernbert", "ModernBERT, informal + Lean text"), ("E_tfidf_lean", "TF-IDF of the Lean text"), ("E_surface", "surface statistics")):
+                    v = sel.get(k_ + suffix)
+                    if v and v.get("auroc") is not None:
+                        ci = v.get("auroc_ci") or [None, None]
+                        L.append(f"| {n_} ({t_}) | | {v['n']} ({v['n_unfaithful']}) | {_f(v['auroc'])} [{_f(ci[0])}, {_f(ci[1])}] | {_f(v.get('recall'))} | {_f(v.get('precision'))} |")
+            pk = sel.get("V4|final", {}).get("per_kind")
+            if pk:
+                L += ["", "Joint probe V4, each kind against the test originals: " + "; ".join(f"{k_} AUROC {_f(v['auroc'])} (n={v['n']}, {100 * (v['called_unfaithful'] or 0):.0f}% flagged)" for k_, v in pk.items())]
         L += ["", f"![layer-wise AUROC]({model}/layerwise.png)", ""]
         summary[model] = {k: round(v["auroc"], 3) for k, v in sel.items() if v.get("auroc") is not None}
     (out / "EXPERIMENTS.md").write_text("\n".join(L) + "\n")
