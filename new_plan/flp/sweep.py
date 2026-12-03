@@ -158,3 +158,40 @@ def run(cfg: dict, models: Optional[List[str]] = None) -> dict:
                     "select_on": SELECT_ON, "models": models, "seed": seed, "n_configs": int(len(land))}}
     (out / "sweep.json").write_text(json.dumps(res, indent=1, default=float))
     return {"selected": f"{best.rep} + {best.clf}", "mean_val_auroc": round(float(best.val_auroc), 4), "families": {f: (v["rep"], v["clf"], round(v["mean_val_auroc"], 3), round(v["mean_test_auroc"], 3)) for f, v in res["families"].items()}}
+
+
+def lean_only_control(cfg: dict, models: Optional[List[str]] = None) -> dict:
+    """The selected configuration (same family, k, classifier) read from the model when it sees the Lean statement
+    alone.  Heads are re-ranked on the Lean-only training rows, so the control gets the same chance to pick its best
+    heads.  Also reported: the pair probe's heads re-used on the Lean-only activations."""
+    R = root(cfg); df = frame(cfg); seed = int(cfg["probe"]["random_seeds"][0])
+    sw = json.loads((R / "sweep" / "sweep.json").read_text()); sl = sw["selected"]
+    rep = next(r for r in reps() if r["key"] == sl["rep"]); clf = next(c for c in clfs() if c["key"] == sl["clf"])
+    assert rep["family"] == "heads", "control written for a head-based selection"
+    exps = {e["name"]: e for e in experiments(df, [seed]) if e["name"] in TASKS and e["seed"] in (0, seed)}
+    groups = df.example_id.to_numpy(); out = {}
+    for model in models or sw["grid"]["models"]:
+        d = R / "activations" / model
+        if not (d / "heads_lean_only_final.npy").exists():
+            continue
+        F = Feats(d, int(json.loads((d / "index.json").read_text())["n_layers"]), seed)
+        F.heads["lean_only_final"] = np.load(d / "heads_lean_only_final.npy", mmap_mode="r")
+        lo = {**rep, "anchor": "lean_only_final"}
+        out[model] = {}
+        for task, e in exps.items():
+            y = (e["y"] == 0).astype(int); tr, va, te = e["train"], e["val"], e["test"]
+            r_ = {}
+            X, meta = F.get(lo, tr, y[tr])
+            v, pred, _ = fit_score(clf, X[tr], y[tr], X[va], y[va], seed); s = pred(X[te])
+            r_["lean_only_own_heads"] = {"auroc": float(roc_auc_score(y[te], s)), "auroc_ci": _boot(1 - y[te], s, groups[te], int(cfg["evaluation"]["bootstrap"]), 0), "val_auroc": v, "heads": meta["heads"][:16]}
+            pair_heads = sl["results"][model][task]["meta"]["heads"]
+            Z = F.head_block("lean_only_final"); top = [(int(h[1:].split("H")[0]) - 1, int(h.split("H")[1])) for h in pair_heads]
+            X2 = np.concatenate([Z[:, l, h] for l, h in top], axis=1)
+            v2, pred2, _ = fit_score(clf, X2[tr], y[tr], X2[va], y[va], seed); s2 = pred2(X2[te])
+            r_["lean_only_pair_heads"] = {"auroc": float(roc_auc_score(y[te], s2)), "auroc_ci": _boot(1 - y[te], s2, groups[te], int(cfg["evaluation"]["bootstrap"]), 0), "val_auroc": v2}
+            r_["pair"] = {k: sl["results"][model][task][k] for k in ("auroc", "auroc_ci")}
+            out[model][task] = r_
+        log.info("[lean-only control/%s] %s", model, {t: (round(x["pair"]["auroc"], 3), round(x["lean_only_own_heads"]["auroc"], 3)) for t, x in out[model].items()})
+        del F
+    (R / "sweep" / "lean_only_control.json").write_text(json.dumps(out, indent=1, default=float))
+    return {m: {t: {k: round(v["auroc"], 3) for k, v in x.items()} for t, x in r.items()} for m, r in out.items()}

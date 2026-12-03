@@ -143,3 +143,53 @@ def extract_heads(cfg: dict, models: Optional[List[str]] = None) -> dict:
         import gc, torch as _t
         gc.collect(); _t.cuda.empty_cache()
     return out
+
+
+def extract_heads_lean_only(cfg: dict, models: Optional[List[str]] = None, device: Optional[str] = None) -> dict:
+    """Control pass for the attention-head probe: every head's output at the final token when the model reads the
+    Lean statement alone ("Lean formalisation: ..."), no informal statement.  ``heads_lean_only_final.npy`` of shape
+    [rows, blocks, heads * head_dim], same row order as the other activations."""
+    import time
+    from leansteer.experiment import load_config
+    from leansteer.run.collect import get_backend
+    R = root(cfg)
+    rows = [r for r in rj(R / "dataset.jsonl") if r["elaboration_status"] == "success"]
+    lcfg = load_config(str(Path(__file__).resolve().parents[2] / cfg["validation"]["prover"]["leansteer_config"])); lcfg["dtype"] = cfg["model"]["dtype"]
+    if device:
+        lcfg["device"] = device
+    out = {}
+    for model in models or [cfg["model"]["primary"]] + list(cfg["model"].get("also", [])):
+        d = R / "activations" / model
+        idx = json.loads((d / "index.json").read_text())
+        assert idx["keys"] == [row_key(r) for r in rows], "run extract first: residual activations and dataset are out of step"
+        ip = d / "heads_lean_only_index.json"
+        if ip.exists() and json.loads(ip.read_text()).get("n") == len(rows):
+            out[model] = {"rows": len(rows), "cached": True}; continue
+        t0 = time.time()
+        be = get_backend(lcfg, model); be.capture_layers = list(range(be.n_layers + 1))
+        n_heads, dh = be.head_layout()
+        texts = [be.tok.apply_chat_template([{"role": "user", "content": TEMPLATES["lean_only"].format(lean=lean_text(r))}], tokenize=False, add_generation_prompt=True) for r in rows]
+        N = len(rows)
+        mm = np.lib.format.open_memmap(d / "heads_lean_only_final.npy", mode="w+", dtype=np.float16, shape=(N, be.n_layers, n_heads * dh))
+        order = np.argsort(-np.asarray([len(be.encode(t)) for t in texts]), kind="stable"); bs = int(cfg["model"]["batch_size"])
+        for i0 in range(0, N, bs):
+            b = order[i0:i0 + bs]; w = []
+            for i in b:
+                n = len(be.encode(texts[i])); f = np.zeros(n, dtype=np.float32); f[-1] = 1.0; w.append(f)
+            fo = be.capture([texts[i] for i in b], {"final": w}, component="heads")
+            for j, i in enumerate(b):
+                mm[i] = fo.anchors["final"][j]
+            if (i0 // bs) % 40 == 0:
+                log.info("[%s] lean-only heads %d/%d (%.0fs)", model, i0, N, time.time() - t0)
+        mm.flush()
+        ip.write_text(json.dumps({"n": N, "n_blocks": be.n_layers, "n_heads": n_heads, "head_dim": dh, "device": str(be.device), "seconds": round(time.time() - t0)}))
+        out[model] = {"rows": N, "seconds": round(time.time() - t0)}
+        del be
+        import gc
+        gc.collect()
+        try:
+            import torch as _t
+            _t.cuda.empty_cache()
+        except Exception:
+            pass
+    return out

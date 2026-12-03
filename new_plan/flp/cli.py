@@ -7,7 +7,8 @@ import logging
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("stage", choices=["prepare", "generate", "elaborate", "certify-cheap", "certify-components", "prover-export", "prover-import", "finalize", "stats",
-                                      "extract", "probe", "report", "agentic", "extract-heads", "sweep"])
+                                      "extract", "probe", "report", "agentic", "extract-heads", "sweep", "extract-heads-lean-only", "lean-only-control"])
+    ap.add_argument("--device")
     ap.add_argument("--which", default="originals")
     ap.add_argument("--limit", type=int)
     ap.add_argument("--config", default="configs/pilot.yaml")
@@ -16,7 +17,13 @@ def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     from flp import build
     cfg = build.load_cfg(a.config)
-    if a.stage in ("extract-heads", "sweep"):
+    if a.stage == "extract-heads-lean-only":
+        from flp import activations
+        out = activations.extract_heads_lean_only(cfg, a.models, a.device)
+    elif a.stage == "lean-only-control":
+        from flp import sweep
+        out = sweep.lean_only_control(cfg, a.models)
+    elif a.stage in ("extract-heads", "sweep"):
         from flp import activations, sweep
         out = activations.extract_heads(cfg, a.models) if a.stage == "extract-heads" else sweep.run(cfg, a.models)
     elif a.stage == "agentic":
