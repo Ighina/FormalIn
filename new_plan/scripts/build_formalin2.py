@@ -207,14 +207,64 @@ def params_section(R, sel, cfg):
     <dt>Swept</dt><dd><strong>Layer</strong>: every layer, {L['goedel']['n_layers'] + 1} for Goedel (embeddings and {L['goedel']['n_layers']} blocks). <strong>Regularisation C</strong>: {Cs}. So {(L['goedel']['n_layers'] + 1) * len(cfg['probe']['C'])} fits per experiment for Goedel.</dd>
     <dt>Selection</dt><dd>The layer and C with the highest AUROC on the validation problems, separately for each experiment and each model. The test problems are scored once with that choice.</dd>
     <dt>Seeds</dt><dd>{', '.join(str(x) for x in cfg['probe']['random_seeds'])}. They change only which negatives are subsampled to balance categories in the joint experiments; results are the mean.</dd>
-    <dt>Not swept</dt><dd><strong>No attention heads and no MLP</strong>, unlike FormalIn: the plan fixed a linear probe on the residual stream. The read position is fixed too. Two other read-outs are reported as fixed comparisons, not selected: the mean over the Lean statement's tokens, and the final token when the model sees the Lean statement alone.</dd>
-    <dt>Difference from FormalIn</dt><dd>FormalIn chose one configuration shared by all four models. Here each model and experiment has its own layer, which is the more favourable protocol; a shared choice is still to be done.</dd>
+    <dt>Not in this first pass</dt><dd>Attention heads, MLPs and combinations of layers; they are covered by the sweep below. The read position is fixed. Two other read-outs are reported as fixed comparisons, not selected: the mean over the Lean statement's tokens, and the final token when the model sees the Lean statement alone.</dd>
+    <dt>Difference from FormalIn</dt><dd>In this first pass each model and experiment has its own layer, which is a more favourable protocol than FormalIn's single shared configuration. The sweep below uses the shared protocol.</dd>
   </dl>
   {table(["Experiment (Goedel)", "Selected layer", "Selected C", "Validation AUROC", "Test AUROC"], rows, num=(1, 2, 3, 4))}
   <div class='chart'>{''.join(sv)}</div>
   <p class="muted">Validation AUROC of the probe at each layer, Goedel; the dot marks the selected layer. At the embeddings the probe is at chance; it reaches 0.7–0.8 in the first third of the network, climbs between layers 12 and 20, and is flat from about layer 20 on, so the exact choice among the later layers matters little.</p>
   {table(["Encoding model", "Size", "Layer: truth-flipping", "Layer: still true", "Layer: still true vs rewrites"], others, num=(2, 3, 4))}
 """
+
+
+
+def sweep_block(R, full=False):
+    """Outcome of the shared-configuration sweep (flp/sweep.py), if it has been run."""
+    p = R / "sweep" / "sweep.json"
+    if not p.exists():
+        return "", None
+    r = json.loads(p.read_text()); sl = r["selected"]; gr = r["grid"]
+    if gr["n_configs"] < 100:
+        return "", None                                   # a smoke-test run, not the sweep
+    def nice(rep, clf):
+        a = rep.split("|")
+        rp = (f"residual stream at {float(a[1][2:]) * 100:g}% depth" if a[0] == "resid" else "residual streams at " + ", ".join(f"{float(x) * 100:g}%" for x in a[1].split(",")) + " depth, concatenated" if a[0] == "multi"
+              else f"top {a[2][2:]} attention heads, " + ("final input token" if a[1] == "final" else "mean over the Lean tokens"))
+        c = clf.split("|")
+        cl = f"logistic regression, C = {c[1][2:]}" if c[0] == "linear" else f"MLP, {c[1][2:]} hidden units, weight decay {c[2][3:]}, dropout {c[3][3:]}"
+        return rp, cl
+    rp, cl = nice(sl["rep"], sl["clf"])
+    fam_name = {"linear / resid": "Linear, one layer (the probe used so far)", "mlp / resid": "MLP, one layer", "linear / multi": "Linear, several layers", "mlp / multi": "MLP, several layers",
+                "linear / heads": "Linear, attention heads", "mlp / heads": "MLP, attention heads"}
+    fam_rows = []
+    for f in ("linear / resid", "mlp / resid", "linear / multi", "mlp / multi", "linear / heads", "mlp / heads"):
+        v = r["families"].get(f)
+        if v:
+            a, b = nice(v["rep"], v["clf"]); t = v["test_by_task_goedel"]
+            fam_rows.append([fam_name[f], f"{E(a)}; {E(b)}", f3(v["mean_val_auroc"]), f3(v["mean_test_auroc"]), f3(t.get("B1")), f3(t.get("V1")), f3(t.get("V6"))])
+    mod_rows = [[MODELS[m]] + [ci(t.get(k)) for k in ("B1", "V1", "V6")] for m, t in sl["results"].items()]
+    heads = sl["results"]["goedel"]["B1"]["meta"].get("heads", [])
+    from collections import Counter as C_
+    by_layer = C_(int(h[1:].split("H")[0]) for h in heads)
+    h = f"""
+  <h3>Sweep: MLP, several layers, attention heads</h3>
+  <p>After the linear single-layer probe, a sweep of {gr['n_configs']} configurations, with <strong>one configuration chosen for all four models</strong> by mean validation AUROC over the models and the three comparisons of section 3.4. Test problems were scored once.</p>
+  <dl>
+    <dt>Selected</dt><dd><strong>{E(rp)}; {E(cl)}</strong>. Mean validation AUROC {sl['mean_val_auroc']:.3f}.</dd>
+    <dt>Classifiers tried</dt><dd>Logistic regression (C = {', '.join(f'{c:g}' for c in gr['linear_C'])}); MLP with one hidden layer of 64 or 256 units, weight decay 0.01 or 0.0001, dropout 0 or 0.3, AdamW at 0.001, batch 256, early stopping on validation AUROC.</dd>
+    <dt>Representations tried</dt><dd>One layer at {len(gr['depths'])} depths ({', '.join(f'{d * 100:g}%' for d in gr['depths'])}); {len(gr['multi'])} sets of 2–6 layers concatenated; the top {', '.join(str(k) for k in gr['head_k'])} attention heads, read at the final input token or averaged over the Lean tokens.</dd>
+    <dt>Choosing heads</dt><dd>On training rows only: each head is scored by how well the projection on its class-mean difference separates a held-aside fifth of the training rows; the best k are concatenated (128 values per head).</dd>
+    <dt>Selected heads, Goedel</dt><dd>{len(heads)} heads, all in blocks {min(by_layer)}–{max(by_layer)} of 36; most from blocks {', '.join(str(l) for l, _ in by_layer.most_common(4))}. The strongest single heads: {', '.join(E(x) for x in heads[:8])}.</dd>
+    <dt>Seed</dt><dd>One ({gr['seed']}).</dd>
+  </dl>
+  {table(["Family (best configuration on validation)", "Configuration", "Mean validation AUROC", "Mean test AUROC", "Goedel test: truth-flipping", "still true", "still true vs rewrites"], fam_rows, num=(2, 3, 4, 5, 6))}
+  <p class="muted">Attention heads add 0.03–0.04 on validation and test over the residual stream; an MLP adds nothing over a linear classifier on any representation; several layers add about 0.01 over one. Means are over the four models and three comparisons.</p>
+  {table(["Selected configuration, test AUROC", "Truth-flipping vs originals", "Still true, meaning changed vs originals", "Still true vs equivalent rewrites"], mod_rows)}
+"""
+    if full:
+        h += "<h3>Every representation in the sweep</h3>" + table(["Representation", "Classifier type", "Best setting", "Mean validation AUROC"],
+                                                                 [[E(x["rep"]), x["clf_type"], E(x["best_clf"]), f3(x["mean_val_auroc"])] for x in r["landscape"]], num=(3,))
+    return h, sl
 
 
 
@@ -249,11 +299,12 @@ def main():
 
     # ------------------------------------------------------------------ clean page
     b1 = g["B1|final"]; pc = b1.get("per_category", {})
-    res_rows = [["Truth-flipping edits vs originals (all categories)", f"{b1['n_test_unfaithful']} / {b1['n_test'] - b1['n_test_unfaithful']}", ci(b1), ci(g.get("B1|lean_only_final")), ci(g.get("E_tfidf_lean")), ci(g.get("E_modernbert"))]]
+    swp = sweep_block(R)[1]; sg = swp["results"]["goedel"] if swp else {}
+    res_rows = [["Truth-flipping edits vs originals (all categories)", f"{b1['n_test_unfaithful']} / {b1['n_test'] - b1['n_test_unfaithful']}", ci(sg.get("B1")), ci(b1), ci(g.get("B1|lean_only_final")), ci(g.get("E_tfidf_lean")), ci(g.get("E_modernbert"))]]
     for k_, lab in (("V1", "Still-true, meaning-changed edits vs originals"), ("V6", "Still-true edits vs equivalent rewrites")):
         v = g.get(f"{k_}|final")
         if v:
-            res_rows.append([lab, f"{v['n_test_unfaithful']} / {v['n_test'] - v['n_test_unfaithful']}", ci(v), ci(g.get(f"{k_}|lean_only_final")), ci(g.get(f"E_tfidf_lean_{k_}")), ci(g.get(f"E_modernbert_{k_}"))])
+            res_rows.append([lab, f"{v['n_test_unfaithful']} / {v['n_test'] - v['n_test_unfaithful']}", ci(sg.get(k_)), ci(v), ci(g.get(f"{k_}|lean_only_final")), ci(g.get(f"E_tfidf_lean_{k_}")), ci(g.get(f"E_modernbert_{k_}"))])
     cat_rows = [[f"{t} · {E(REGISTRY[t].name)}", g[f"A_{t}|final"]["n_test_unfaithful"], f3(g[f"A_{t}|final"]["auroc"]), f3(pc.get(t)), f3(g.get(f"C1_{t}|final", {}).get("auroc"))] for t in ("T1", "T2", "T3", "T4") if f"A_{t}|final" in g]
     model_rows = [[MODELS[m], f3(s_["B1|final"]["auroc"]), f3(s_.get("V1|final", {}).get("auroc")), f3(s_.get("V6|final", {}).get("auroc"))] for m, s_ in sel.items()]
     logs_link = f"<a href='{a.logs_url}'>FormalIn2-Logs</a>" if a.logs_url else "FormalIn2-Logs"
@@ -307,10 +358,12 @@ def main():
   </dl>
 
   {params_section(R, sel, cfg)}
+  {sweep_block(R)[0]}
   <h3>3.4 Results (test AUROC, Goedel)</h3>
   {chart(g)}
   <p class="muted">Dots are test AUROC; bars are 95% intervals from resampling test problems. Hover a dot for the numbers.</p>
-  {table(["Comparison", "Test unfaithful / faithful", "Probe, pair", "Probe, Lean alone", "TF-IDF", "ModernBERT"], res_rows, num=(1,))}
+  {table(["Comparison", "Test unfaithful / faithful", "Selected probe (attention heads, shared)", "Linear probe, one layer", "Same, Lean alone", "TF-IDF", "ModernBERT"], res_rows, num=(1,))}
+  <p class="muted">The chart shows the linear one-layer probe, which has the matching Lean-only control; the selected attention-head probe from the sweep is the first column of the table.</p>
   <p>The probe separates both kinds of unfaithful statement from faithful ones, and beats the text baselines in each comparison. The second and third rows contain only true statements, so truth value cannot explain them; the third compares two groups that were both edited. In every row the probe that sees only the Lean statement is not far behind, which is the caveat stated at the top.</p>
   <h3>One probe per category, or one for all?</h3>
   {table(["Category", "Test unfaithful", "Probe trained on this category", "Joint probe, scored on this category", "Probe that never saw this category"], cat_rows, num=(1, 2, 3, 4))}
@@ -455,6 +508,11 @@ python scripts/build_formalin2.py --out DIR                 # these two pages</p
     <dt>Lost to the usage limit</dt><dd>{failed_usage} goals returned errors at zero cost when the account's limit was reached on 2 December; they were set aside and retried.</dd>
     <dt>Model</dt><dd>The CLI default (claude-fable-5-2), no tools; the compile-and-retry loop is ours.</dd>
   </dl>
+</section>
+
+<section>
+  <h2>Probe sweep</h2>
+  {sweep_block(R, full=True)[0] or '<p>Not run yet.</p>'}
 </section>
 
 <section>

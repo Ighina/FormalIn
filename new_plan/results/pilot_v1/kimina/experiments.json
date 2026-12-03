@@ -4,259 +4,259 @@
   "setting": "taxonomy_specific",
   "seed": 0,
   "taxonomy": "T1",
-  "n_train": 738,
-  "n_val": 154,
-  "n_test": 139
+  "n_train": 783,
+  "n_val": 171,
+  "n_test": 156
  },
  {
   "name": "A_T2",
   "setting": "taxonomy_specific",
   "seed": 0,
   "taxonomy": "T2",
-  "n_train": 739,
-  "n_val": 148,
-  "n_test": 159
+  "n_train": 779,
+  "n_val": 164,
+  "n_test": 175
  },
  {
   "name": "A_T3",
   "setting": "taxonomy_specific",
   "seed": 0,
   "taxonomy": "T3",
-  "n_train": 604,
-  "n_val": 128,
-  "n_test": 138
+  "n_train": 655,
+  "n_val": 145,
+  "n_test": 157
  },
  {
   "name": "A_T4",
   "setting": "taxonomy_specific",
   "seed": 0,
   "taxonomy": "T4",
-  "n_train": 456,
-  "n_val": 102,
-  "n_test": 98
+  "n_train": 470,
+  "n_val": 110,
+  "n_test": 104
  },
  {
   "name": "B1",
   "setting": "joint",
   "seed": 42,
-  "per_category": 149,
-  "n_train": 903,
-  "n_val": 322,
-  "n_test": 330
+  "per_category": 163,
+  "n_train": 959,
+  "n_val": 380,
+  "n_test": 388
  },
  {
   "name": "B2",
   "setting": "joint_with_controls",
   "seed": 42,
-  "n_train": 1420,
-  "n_val": 432,
-  "n_test": 330
+  "n_train": 1476,
+  "n_val": 490,
+  "n_test": 388
  },
  {
   "name": "C1_T1",
   "setting": "cross_taxonomy",
   "seed": 42,
   "taxonomy": "T1",
-  "n_train": 1185,
-  "n_val": 238,
-  "n_test": 139
+  "n_train": 1290,
+  "n_val": 279,
+  "n_test": 156
  },
  {
   "name": "C1_T2",
   "setting": "cross_taxonomy",
   "seed": 42,
   "taxonomy": "T2",
-  "n_train": 1184,
-  "n_val": 244,
-  "n_test": 159
+  "n_train": 1294,
+  "n_val": 286,
+  "n_test": 175
  },
  {
   "name": "C1_T3",
   "setting": "cross_taxonomy",
   "seed": 42,
   "taxonomy": "T3",
-  "n_train": 1319,
-  "n_val": 264,
-  "n_test": 138
+  "n_train": 1418,
+  "n_val": 305,
+  "n_test": 157
  },
  {
   "name": "C1_T4",
   "setting": "cross_taxonomy",
   "seed": 42,
   "taxonomy": "T4",
-  "n_train": 1467,
-  "n_val": 290,
-  "n_test": 98
+  "n_train": 1603,
+  "n_val": 340,
+  "n_test": 104
  },
  {
   "name": "B1",
   "setting": "joint",
   "seed": 123,
-  "per_category": 149,
-  "n_train": 903,
-  "n_val": 322,
-  "n_test": 330
+  "per_category": 163,
+  "n_train": 959,
+  "n_val": 380,
+  "n_test": 388
  },
  {
   "name": "B2",
   "setting": "joint_with_controls",
   "seed": 123,
-  "n_train": 1420,
-  "n_val": 432,
-  "n_test": 330
+  "n_train": 1476,
+  "n_val": 490,
+  "n_test": 388
  },
  {
   "name": "C1_T1",
   "setting": "cross_taxonomy",
   "seed": 123,
   "taxonomy": "T1",
-  "n_train": 1185,
-  "n_val": 238,
-  "n_test": 139
+  "n_train": 1290,
+  "n_val": 279,
+  "n_test": 156
  },
  {
   "name": "C1_T2",
   "setting": "cross_taxonomy",
   "seed": 123,
   "taxonomy": "T2",
-  "n_train": 1184,
-  "n_val": 244,
-  "n_test": 159
+  "n_train": 1294,
+  "n_val": 286,
+  "n_test": 175
  },
  {
   "name": "C1_T3",
   "setting": "cross_taxonomy",
   "seed": 123,
   "taxonomy": "T3",
-  "n_train": 1319,
-  "n_val": 264,
-  "n_test": 138
+  "n_train": 1418,
+  "n_val": 305,
+  "n_test": 157
  },
  {
   "name": "C1_T4",
   "setting": "cross_taxonomy",
   "seed": 123,
   "taxonomy": "T4",
-  "n_train": 1467,
-  "n_val": 290,
-  "n_test": 98
+  "n_train": 1603,
+  "n_val": 340,
+  "n_test": 104
  },
  {
   "name": "B1",
   "setting": "joint",
   "seed": 456,
-  "per_category": 149,
-  "n_train": 903,
-  "n_val": 322,
-  "n_test": 330
+  "per_category": 163,
+  "n_train": 959,
+  "n_val": 380,
+  "n_test": 388
  },
  {
   "name": "B2",
   "setting": "joint_with_controls",
   "seed": 456,
-  "n_train": 1420,
-  "n_val": 432,
-  "n_test": 330
+  "n_train": 1476,
+  "n_val": 490,
+  "n_test": 388
  },
  {
   "name": "C1_T1",
   "setting": "cross_taxonomy",
   "seed": 456,
   "taxonomy": "T1",
-  "n_train": 1185,
-  "n_val": 238,
-  "n_test": 139
+  "n_train": 1290,
+  "n_val": 279,
+  "n_test": 156
  },
  {
   "name": "C1_T2",
   "setting": "cross_taxonomy",
   "seed": 456,
   "taxonomy": "T2",
-  "n_train": 1184,
-  "n_val": 244,
-  "n_test": 159
+  "n_train": 1294,
+  "n_val": 286,
+  "n_test": 175
  },
  {
   "name": "C1_T3",
   "setting": "cross_taxonomy",
   "seed": 456,
   "taxonomy": "T3",
-  "n_train": 1319,
-  "n_val": 264,
-  "n_test": 138
+  "n_train": 1418,
+  "n_val": 305,
+  "n_test": 157
  },
  {
   "name": "C1_T4",
   "setting": "cross_taxonomy",
   "seed": 456,
   "taxonomy": "T4",
-  "n_train": 1467,
-  "n_val": 290,
-  "n_test": 98
+  "n_train": 1603,
+  "n_val": 340,
+  "n_test": 104
  },
  {
   "name": "V1",
   "setting": "validity_preserving",
   "seed": 0,
-  "n_train": 824,
-  "n_val": 154,
-  "n_test": 171
+  "n_train": 870,
+  "n_val": 179,
+  "n_test": 210
  },
  {
   "name": "V2",
   "setting": "flip_to_preserving",
   "seed": 0,
-  "n_train": 1616,
-  "n_val": 322,
-  "n_test": 171
+  "n_train": 1766,
+  "n_val": 380,
+  "n_test": 210
  },
  {
   "name": "V3",
   "setting": "preserving_to_flip",
   "seed": 0,
-  "n_train": 824,
-  "n_val": 154,
-  "n_test": 330
+  "n_train": 870,
+  "n_val": 179,
+  "n_test": 388
  },
  {
   "name": "V4",
   "setting": "joint_both_kinds",
   "seed": 42,
-  "n_train": 1341,
-  "n_val": 406,
-  "n_test": 433
+  "n_train": 1433,
+  "n_val": 489,
+  "n_test": 530
  },
  {
   "name": "V4",
   "setting": "joint_both_kinds",
   "seed": 123,
-  "n_train": 1341,
-  "n_val": 406,
-  "n_test": 433
+  "n_train": 1433,
+  "n_val": 489,
+  "n_test": 530
  },
  {
   "name": "V4",
   "setting": "joint_both_kinds",
   "seed": 456,
-  "n_train": 1341,
-  "n_val": 406,
-  "n_test": 433
+  "n_train": 1433,
+  "n_val": 489,
+  "n_test": 530
  },
  {
   "name": "V5",
   "setting": "preserving_certified_only_test",
   "seed": 0,
-  "n_train": 824,
-  "n_val": 154,
-  "n_test": 105
+  "n_train": 870,
+  "n_val": 179,
+  "n_test": 118
  },
  {
   "name": "V6",
   "setting": "preserving_vs_controls",
   "seed": 0,
-  "n_train": 1034,
-  "n_val": 194,
-  "n_test": 214
+  "n_train": 1080,
+  "n_val": 219,
+  "n_test": 253
  },
  {
   "name": "D1",
@@ -265,8 +265,8 @@
   "train_dataset": "miniF2F",
   "test_dataset": "miniF2F",
   "n_train": 479,
-  "n_val": 65,
-  "n_test": 84
+  "n_val": 86,
+  "n_test": 98
  },
  {
   "name": "D2",
@@ -274,9 +274,9 @@
   "seed": 0,
   "train_dataset": "Lean-Workbook",
   "test_dataset": "Lean-Workbook",
-  "n_train": 1137,
-  "n_val": 257,
-  "n_test": 246
+  "n_train": 1287,
+  "n_val": 294,
+  "n_test": 290
  },
  {
   "name": "D3",
@@ -285,8 +285,8 @@
   "train_dataset": "miniF2F",
   "test_dataset": "Lean-Workbook",
   "n_train": 479,
-  "n_val": 65,
-  "n_test": 246
+  "n_val": 86,
+  "n_test": 290
  },
  {
   "name": "D4",
@@ -294,8 +294,8 @@
   "seed": 0,
   "train_dataset": "Lean-Workbook",
   "test_dataset": "miniF2F",
-  "n_train": 1137,
-  "n_val": 257,
-  "n_test": 84
+  "n_train": 1287,
+  "n_val": 294,
+  "n_test": 98
  }
 ]
