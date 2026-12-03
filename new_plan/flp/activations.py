@@ -99,3 +99,47 @@ def extract(cfg: dict, models: Optional[List[str]] = None) -> dict:
         import gc, torch as _t
         gc.collect(); _t.cuda.empty_cache()
     return out
+
+
+def extract_heads(cfg: dict, models: Optional[List[str]] = None) -> dict:
+    """Second pass for the sweep: the output of every attention head (the input of each block's output projection,
+    split by head), at the final input token and averaged over the Lean statement's tokens.  Same prompts and row
+    order as ``extract``; stored as ``heads_final.npy`` / ``heads_lean_mean.npy`` of shape
+    [rows, blocks, heads * head_dim] (block b is transformer block b, 1-based layer b)."""
+    from leansteer.experiment import load_config
+    from leansteer.run.collect import get_backend
+    R = root(cfg)
+    rows = [r for r in rj(R / "dataset.jsonl") if r["elaboration_status"] == "success"]
+    lcfg = load_config(str(Path(__file__).resolve().parents[2] / cfg["validation"]["prover"]["leansteer_config"])); lcfg["dtype"] = cfg["model"]["dtype"]
+    out = {}
+    for model in models or [cfg["model"]["primary"]] + list(cfg["model"].get("also", [])):
+        d = R / "activations" / model
+        idx = json.loads((d / "index.json").read_text())
+        assert idx["keys"] == [row_key(r) for r in rows], "run extract first: residual activations and dataset are out of step"
+        if (d / "heads_index.json").exists() and json.loads((d / "heads_index.json").read_text()).get("n") == len(rows):
+            out[model] = {"rows": len(rows), "cached": True}; continue
+        be = get_backend(lcfg, model); layers = list(range(be.n_layers + 1)); be.capture_layers = layers
+        n_heads, dh = be.head_layout()
+        chat = lambda text: be.tok.apply_chat_template([{"role": "user", "content": text}], tokenize=False, add_generation_prompt=True)
+        texts = [(chat(TEMPLATES["retrospective_pair"].format(nl=r["natural_language"], lean=lean_text(r))), lean_text(r)) for r in rows]
+        N = len(rows)
+        mm = {a: np.lib.format.open_memmap(d / f"heads_{a}.npy", mode="w+", dtype=np.float16, shape=(N, be.n_layers, n_heads * dh)) for a in ("final", "lean_mean")}
+        order = np.argsort(-np.asarray([len(be.encode(t)) for t, _ in texts]), kind="stable"); bs = int(cfg["model"]["batch_size"])
+        for i0 in range(0, N, bs):
+            b = order[i0:i0 + bs]; wf, wm = [], []
+            for i in b:
+                span, n = be.step_span(texts[i][0], texts[i][1])
+                f = np.zeros(n, dtype=np.float32); f[-1] = 1.0
+                m = np.zeros(n, dtype=np.float32); m[span if span else [n - 1]] = 1.0 / max(len(span), 1)
+                wf.append(f); wm.append(m)
+            fo = be.capture([texts[i][0] for i in b], {"final": wf, "lean_mean": wm}, component="heads")
+            for j, i in enumerate(b):
+                mm["final"][i] = fo.anchors["final"][j]; mm["lean_mean"][i] = fo.anchors["lean_mean"][j]
+        for a in mm.values():
+            a.flush()
+        (d / "heads_index.json").write_text(json.dumps({"n": N, "n_blocks": be.n_layers, "n_heads": n_heads, "head_dim": dh}))
+        out[model] = {"rows": N, "blocks": be.n_layers, "heads": n_heads, "head_dim": dh}
+        del be
+        import gc, torch as _t
+        gc.collect(); _t.cuda.empty_cache()
+    return out

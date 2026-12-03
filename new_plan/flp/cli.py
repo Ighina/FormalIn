@@ -7,7 +7,7 @@ import logging
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("stage", choices=["prepare", "generate", "elaborate", "certify-cheap", "certify-components", "prover-export", "prover-import", "finalize", "stats",
-                                      "extract", "probe", "report", "agentic"])
+                                      "extract", "probe", "report", "agentic", "extract-heads", "sweep"])
     ap.add_argument("--which", default="originals")
     ap.add_argument("--limit", type=int)
     ap.add_argument("--config", default="configs/pilot.yaml")
@@ -16,7 +16,10 @@ def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     from flp import build
     cfg = build.load_cfg(a.config)
-    if a.stage == "agentic":
+    if a.stage in ("extract-heads", "sweep"):
+        from flp import activations, sweep
+        out = activations.extract_heads(cfg, a.models) if a.stage == "extract-heads" else sweep.run(cfg, a.models)
+    elif a.stage == "agentic":
         from flp import agentic
         out = agentic.run(cfg, a.which, a.limit)
     elif a.stage in ("extract", "probe", "report"):
