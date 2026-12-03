@@ -75,3 +75,11 @@ def test_generation_is_deterministic():
     a = [e.perturbed_lean for k in sorted(GENERATORS) for e in GENERATORS[k](parse(S))]
     b = [e.perturbed_lean for k in sorted(GENERATORS) for e in GENERATORS[k](parse(S))]
     assert a == b
+
+
+def test_statement_ends_at_the_proof_not_inside_it():
+    code = "theorem t (a b : ℝ) (h : a = b) : a * b ≤ 1 := by\n  have h1 : 0 ≤ (a - b) ^ 2 := by nlinarith\n  have h2 : a = b := h\n  nlinarith"
+    st = parse(code)
+    assert render(st.toks[st.concl_lo:st.concl_hi + 1]).strip() == "a * b ≤ 1"
+    from flp import guard, validation as V
+    assert V.proof_body(code).strip().startswith("have h1") and guard.same_statement("theorem x (a b : ℝ) (h : a = b) : a * b ≤ 1 := by sorry", code) is True

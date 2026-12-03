@@ -143,7 +143,12 @@ def parse(src: str) -> Statement:
         j = k + 1
     if j >= len(toks) or toks[j].text != ":":
         raise ParseError("no conclusion")
-    end = next((k for k in range(len(toks) - 1, j, -1) if toks[k].text == ":=" and dep[k] == base), len(toks))
+    # The statement ends at the first top-level ':=' that opens the proof (':= by', ':= sorry', ...).  Taking the
+    # *last* one is wrong for a text that carries a proof: 'have h : T := by ...' inside it is at depth 0 as well
+    # (bug found 2026-12-03: every prover proof was discarded).  A ':=' inside the conclusion ('let x := 1; ...') is
+    # skipped because it is not followed by a proof opener, unless it is the only one.
+    seps = [k for k in range(j + 1, len(toks)) if toks[k].text == ":=" and dep[k] == base]
+    end = next((k for k in seps if k + 1 >= len(toks) or toks[k + 1].text in ("by", "sorry", "fun", "⟨", "by_contra")), seps[0] if seps else len(toks))
     if end - 1 < j + 1:
         raise ParseError("empty conclusion")
     return Statement(toks, tail, name, binders, j, j + 1, end - 1, end, dep)

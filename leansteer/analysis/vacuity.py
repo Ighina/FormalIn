@@ -131,3 +131,62 @@ def run_vacuity_eval(cfg: dict) -> dict:
     rows.drop(columns=["statement"]).to_parquet(d / "labels.parquet")
     write_json(d / "results.json", out)
     return out
+
+
+def run_vacuity_probe(cfg: dict) -> dict:
+    """Can "this proved formalization is proved for the wrong reason" be predicted from the autoformalizer's state
+    *before it writes*?  Rows: held-out formalizations the prover proved, with hypotheses, whose variants type-check.
+    Targets: ``vacuous`` (contradictory hypotheses) and ``wrong_reason`` (vacuous or hypotheses unneeded).
+    The iteration-2 probe (top-64 heads over the step's tokens, small MLP, 4 epochs) without any tuning, 5-fold
+    cross-validation grouped by problem, per model.  Controls on the same folds: TF-IDF of the Lean statement,
+    TF-IDF of the informal step, the size-matched judge's score for the truth of the step, and whether the input
+    step was corrupted.  Positives are few (15-47 vacuous per model): the intervals are the result."""
+    from sklearn.feature_extraction.text import TfidfVectorizer
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.metrics import roc_auc_score
+    from sklearn.model_selection import GroupKFold
+    from leansteer.analysis.sweep import scfg
+    from leansteer.analysis.tracer import TRACER_DEFAULTS, _fit_predict, _load_heads
+    run = Run(cfg); d = run.root / "vacuity"; sc = scfg(cfg); seed = int(cfg["analysis"]["seed"]); tc = dict(TRACER_DEFAULTS)
+    lab = pd.read_parquet(d / "labels.parquet"); lab = lab[lab.checked].reset_index(drop=True)
+    rows = {(r["model"], r["uid"]): r for r in json.loads((d / "rows.json").read_text())}
+    out = {}
+    rng = np.random.default_rng(seed)
+    for model in cfg["models"]:
+        g = lab[lab.model == model].reset_index(drop=True)
+        gens = {json.loads(l)["uid"]: json.loads(l) for l in (holdout_dir(run, model) / "generations.jsonl").read_text().splitlines()}
+        g["problem"] = g.uid.str.split("|").str[0]
+        g["stmt"] = [rows[(model, u)]["statement"] for u in g.uid]; g["step"] = [gens[u]["step"] for u in g.uid]
+        jp = run.root / "judge" / "bench_holdout.qwen7b.jsonl"
+        judge = {json.loads(l)["uid"]: json.loads(l) for l in jp.read_text().splitlines() if l.strip()} if jp.exists() else {}
+        try:
+            Z = _load_heads(run, model, tc["anchor"], g.uid.tolist())
+        except KeyError as e:
+            log.warning("[vacuity/%s] activations missing for %s", model, e); continue
+        res = {"n": int(len(g)), "targets": {}}
+        for target, y in (("vacuous", g.vacuous.to_numpy().astype(int)), ("wrong_reason", (g.vacuous | g.hyps_unneeded).to_numpy().astype(int))):
+            S = {k: np.zeros(len(g)) for k in ("probe", "tfidf_statement", "tfidf_step")}
+            for tr, te in GroupKFold(n_splits=5).split(g, y, g.problem):
+                if y[tr].sum() < 4:
+                    continue
+                S["probe"][te] = _fit_predict(Z[tr], y[tr], Z[te], tc, sc, seed, 4)[0]
+                for name, col in (("tfidf_statement", "stmt"), ("tfidf_step", "step")):
+                    vec = TfidfVectorizer(analyzer="char_wb", ngram_range=(1, 4), min_df=2, sublinear_tf=True).fit(g[col].to_numpy()[tr])
+                    S[name][te] = LogisticRegression(C=1.0, class_weight="balanced", max_iter=2000).fit(vec.transform(g[col].to_numpy()[tr]), y[tr]).decision_function(vec.transform(g[col].to_numpy()[te]))
+            S["input_corrupted"] = g.is_perturbed.to_numpy().astype(float)
+            if judge and all(u in judge for u in g.uid):
+                S["judge_qwen7b_step_false"] = -np.array([judge[u]["direct"] for u in g.uid])
+            pr = g.problem.to_numpy(); ids = np.unique(pr); rof = {q: np.flatnonzero(pr == q) for q in ids}
+            boots = [np.concatenate([rof[q] for q in rng.choice(ids, len(ids), replace=True)]) for _ in range(1000)]
+            boots = [b for b in boots if 0 < y[b].sum() < len(b)]
+            r = {"positives": int(y.sum())}
+            for name, s in S.items():
+                bb = np.array([roc_auc_score(y[b], s[b]) for b in boots])
+                r[name] = {"auc": float(roc_auc_score(y, s)), "ci": [float(np.quantile(bb, 0.025)), float(np.quantile(bb, 0.975))]}
+            pb = np.array([roc_auc_score(y[b], S["probe"][b]) - roc_auc_score(y[b], S["tfidf_statement"][b]) for b in boots])
+            r["probe_minus_tfidf_statement"] = {"diff": r["probe"]["auc"] - r["tfidf_statement"]["auc"], "ci": [float(np.quantile(pb, 0.025)), float(np.quantile(pb, 0.975))]}
+            res["targets"][target] = r
+        out[model] = res
+        log.info("[vacuity_probe/%s] %s", model, {t: {k: round(v["auc"], 3) for k, v in r.items() if isinstance(v, dict) and "auc" in v} for t, r in res["targets"].items()})
+    write_json(d / "probe.json", out)
+    return out

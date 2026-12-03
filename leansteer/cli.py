@@ -14,7 +14,7 @@ import yaml
 from leansteer import config  # noqa: F401
 from leansteer.experiment import load_config
 
-STAGES = ("verif-own-eval", "verif-own-judge-prep", "verif-gen", "verif-own-label", "equiv-validate", "verif-collect", "verif-eval", "verif-modernbert", "verif-judge-prep", "vacuity-prep", "vacuity-eval", "prove-custom-gen", "prove-custom-verify", "tracer-label", "tracer-probe", "modernbert-global", "sweep", "ext-syc", "ext-signals", "rescore", "judge-prep", "holdout-syc", "selectivity", "abstain-heads", "holdout-gen", "holdout-eval", "patch", "patch-eval", "data", "download", "collect", "collect-tf", "probe", "probe-tf", "steer", "prove-gen", "prove-verify",
+STAGES = ("vacuity-probe", "verif-own-eval", "verif-own-judge-prep", "verif-gen", "verif-own-label", "equiv-validate", "verif-collect", "verif-eval", "verif-modernbert", "verif-judge-prep", "vacuity-prep", "vacuity-eval", "prove-custom-gen", "prove-custom-verify", "tracer-label", "tracer-probe", "modernbert-global", "sweep", "ext-syc", "ext-signals", "rescore", "judge-prep", "holdout-syc", "selectivity", "abstain-heads", "holdout-gen", "holdout-eval", "patch", "patch-eval", "data", "download", "collect", "collect-tf", "probe", "probe-tf", "steer", "prove-gen", "prove-verify",
           "controls", "uncertainty", "abstain", "modernbert-tf", "transfer", "ext-collect", "ext-generate", "ext-prove-gen", "ext-prove-verify", "ext-eval", "steer-variant", "prove-variant-gen", "prove-variant-verify", "collect-heads", "probe-heads", "steer-heads", "prove-heads-gen", "prove-heads-verify", "baselines", "modernbert", "relabel-select", "relabel-gen", "relabel-verify", "relabel-eval", "report", "all")
 
 
@@ -184,6 +184,9 @@ def main(argv=None) -> int:
         elif stage == "vacuity-prep":
             from leansteer.analysis.vacuity import run_vacuity_prep
             print(run_vacuity_prep(cfg))
+        elif stage == "vacuity-probe":
+            from leansteer.analysis.vacuity import run_vacuity_probe
+            run_vacuity_probe(cfg)
         elif stage == "vacuity-eval":
             from leansteer.analysis.vacuity import run_vacuity_eval
             print(json.dumps(run_vacuity_eval(cfg), indent=1)[:3000])

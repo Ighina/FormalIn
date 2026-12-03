@@ -46,8 +46,8 @@ agentic:                                # proof search with `claude -p` (flp/age
   attempts: 2                           # independent conversations per goal
   rounds: 4                             # proof, then up to 3 repairs with Lean's errors
   timeout: 600
-  concurrency: 8
-  max_usd: 80                           # the run stops asking once this much has been spent
+  concurrency: 16
+  max_usd: 250                          # the run stops asking once this much has been spent
 splitting: {train: 0.70, validation: 0.15, test: 0.15, group_by: example_id}
 probe:
   architecture: linear
