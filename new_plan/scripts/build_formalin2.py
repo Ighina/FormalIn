@@ -310,6 +310,34 @@ def main():
             res_rows.append([lab, f"{v['n_test_unfaithful']} / {v['n_test'] - v['n_test_unfaithful']}", ci(sg.get(k_)), ci(lo.get(k_)), ci(v), ci(g.get(f"{k_}|lean_only_final")), ci(g.get(f"E_tfidf_lean_{k_}")), ci(g.get(f"E_modernbert_{k_}"))])
     cat_rows = [[f"{t} · {E(REGISTRY[t].name)}", g[f"A_{t}|final"]["n_test_unfaithful"], f3(g[f"A_{t}|final"]["auroc"]), f3(pc.get(t)), f3(g.get(f"C1_{t}|final", {}).get("auroc"))] for t in ("T1", "T2", "T3", "T4") if f"A_{t}|final" in g]
     model_rows = [[MODELS[m], f3(s_["B1|final"]["auroc"]), f3(s_.get("V1|final", {}).get("auroc")), f3(s_.get("V6|final", {}).get("auroc"))] for m, s_ in sel.items()]
+    X = R / "extras"; J = R / "judges"
+    rd = lambda p: json.loads(p.read_text()) if p.exists() else {}
+    pvj, jev, cb, sdj, rpt = rd(J / "probe_vs_judge.json"), rd(J / "eval.json"), rd(X / "control_b.json"), rd(X / "seeds.json"), rd(X / "reporting.json")
+    import shutil
+    (out / "figures").mkdir(exist_ok=True)
+    for f_ in (X / "figures").glob("*.png") if (X / "figures").exists() else []:
+        shutil.copy(f_, out / "figures" / f_.name)
+    JN = {"qwen7b:direct": "Qwen2.5-7B", "llama8b:direct": "Llama-3.1-8B", "qwen7b:cot": "Qwen2.5-7B, reasoning", "llama8b:cot": "Llama-3.1-8B, reasoning"}
+    TN = {"B1": "Truth-flipping vs originals", "V1": "Still true vs originals", "V6": "Still true vs equivalent rewrites", "V4": "Both kinds vs originals"}
+    dci = lambda v: f"{v['diff']:+.3f} <span class='muted'>[{v['ci'][0]:+.3f}, {v['ci'][1]:+.3f}]</span>"
+    jrows = []
+    for m in pvj:
+        for t in ("B1", "V1", "V6"):
+            x = pvj[m].get(t, {}); q, l = x.get("qwen7b:direct"), x.get("llama8b:direct")
+            if q and l:
+                jrows.append([MODELS[m] if t == "B1" else "", TN[t], f3(q["probe"]), f3(q["judge"]), f3(l["judge"]), dci(q), dci(l)])
+    cot_done = [k for k in jev if k.endswith(":cot")]
+    cbg = cb.get("models", {}).get("goedel", {})
+    sd_sel = sdj.get("families", {}).get("linear / heads", {})
+    robust = ""
+    if cbg and sd_sel:
+        robust = f"""
+  <h3>Controls on the selected probe</h3>
+  <dl>
+    <dt>Same problem, same length</dt><dd>Each unfaithful edit scored against its own original (same problem; median length difference 0 tokens): the edit gets the higher score in {100 * cbg['B1']['own_original']['share_ranked_above_own_original']:.1f}% of truth-flipping pairs and {100 * cbg['V1']['own_original']['share_ranked_above_own_original']:.1f}% of still-true pairs (Goedel; other models {', '.join(f"{100 * cb['models'][m]['V1']['own_original']['share_ranked_above_own_original']:.0f}%" for m in ('kimina', 'herald', 'stepfun') if m in cb['models'])} on still-true).</dd>
+    <dt>Matched surface form</dt><dd>Faithful and unfaithful test rows matched on token count, number of numerals and number of operators (coarsened exact matching; after matching no surface feature separates the classes, AUROC 0.47–0.55). Goedel AUROC after matching: {cbg['B1']['matched']['auroc_weighted']:.3f} / {cbg['V1']['matched']['auroc_weighted']:.3f} / {cbg['V6']['matched']['auroc_weighted']:.3f} for the three comparisons, against {cbg['B1']['matched']['auroc_unmatched']:.3f} / {cbg['V1']['matched']['auroc_unmatched']:.3f} / {cbg['V6']['matched']['auroc_unmatched']:.3f} before.</dd>
+    <dt>Seeds</dt><dd>Seeds 42, 123 and 456 (they change the rows used to rank heads, the classifier's initialisation and the balancing of negatives): the selected configuration wins validation under all three; its mean validation AUROC is {sd_sel['val_mean']:.3f} ± {sd_sel['val_sd']:.4f}, mean test {sd_sel['test_mean']:.3f} ± {sd_sel['test_sd']:.4f}.</dd>
+  </dl>"""
     logs_link = f"<a href='{a.logs_url}'>FormalIn2-Logs</a>" if a.logs_url else "FormalIn2-Logs"
     clean = f"""<title>FormalIn2</title>{CSS}
 <div class="wrap">
@@ -357,7 +385,7 @@ def main():
     <dt>Model input</dt><dd>"Natural language statement: … Lean formalisation: …" as one user turn in the model's chat format. No label or category appears in the input.</dd>
     <dt>Internal state</dt><dd>Residual stream at the final input token, every layer.</dd>
     <dt>Classifier</dt><dd>Logistic regression on standardised activations, one per layer; layer and regularisation chosen on the validation problems.</dd>
-    <dt>Baselines</dt><dd>The same probe on the Lean statement alone; TF-IDF of the Lean text; ModernBERT fine-tuned on the informal and Lean text. All on the same rows and split.</dd>
+    <dt>Baselines</dt><dd>Judges of the autoformalizers' size, Qwen2.5-7B-Instruct and Llama-3.1-8B-Instruct, asked whether the Lean statement is a faithful formalization of the informal one (score: log-probability of TRUE minus FALSE as the one-word answer; same prompt as in FormalIn). The same probe on the Lean statement alone; TF-IDF of the Lean text; ModernBERT fine-tuned on the informal and Lean text. All on the same rows and split.</dd>
   </dl>
 
   {params_section(R, sel, cfg)}
@@ -370,6 +398,8 @@ def main():
   {table(["Encoding model", "Truth-flipping: pair / Lean alone", "Still true: pair / Lean alone", "Still true vs rewrites: pair / Lean alone"], [[MODELS[m]] + [f"{f3(lo_all[m][t]['pair']['auroc'])} / {f3(lo_all[m][t]['lean_only_own_heads']['auroc'])}" for t in ("B1", "V1", "V6")] for m in lo_all], num=(1, 2, 3)) if lo_all else ""}
   <p>With the selected probe, seeing the informal statement adds 0.04–0.13 AUROC over the Lean statement alone on Goedel and StepFun, most on the still-true class (0.964 against 0.837 on Goedel). For Herald and Kimina against equivalent rewrites the gain is small (0.02–0.05).</p>
   <p>The probe separates both kinds of unfaithful statement from faithful ones, and beats the text baselines in each comparison. The second and third rows contain only true statements, so truth value cannot explain them; the third compares two groups that were both edited. In every row the probe that sees only the Lean statement is not far behind, which is the caveat stated at the top.</p>
+  {('<h3>Against size-matched judges</h3>' + table(["Encoding model", "Comparison", "Selected probe", "Qwen2.5-7B judge", "Llama-3.1-8B judge", "Probe − Qwen", "Probe − Llama"], jrows, num=(2, 3, 4)) + '<p class="muted">Same test rows for every scorer; differences with 95% intervals from resampling test problems. Judge scores are the one-word answer; the variant that reasons before answering is ' + ('included on FormalIn2-Logs.' if cot_done else 'still running.') + '</p><p>Every probe scores above the Llama judge, significantly so except for Kimina on still-true edits. Goedel and StepFun beat the Qwen judge in every comparison (by 0.04 on truth-flipping edits, 0.08–0.10 on still-true ones, 0.13–0.15 against equivalent rewrites). Kimina and Herald tie the Qwen judge on truth-flipping and still-true edits and beat it by 0.12–0.13 against equivalent rewrites. The judges are weakest where the edit keeps the statement true and the comparison is with another rewritten statement.</p>') if jrows else ''}
+  {robust}
   <h3>One probe per category, or one for all?</h3>
   {table(["Category", "Test unfaithful", "Probe trained on this category", "Joint probe, scored on this category", "Probe that never saw this category"], cat_rows, num=(1, 2, 3, 4))}
   <p class="muted">Truth-flipping edits, Goedel. Merging the categories costs little, and a probe trained without a category mostly still detects it; T4 is the exception and has few test examples.</p>
@@ -518,6 +548,44 @@ python scripts/build_formalin2.py --out DIR                 # these two pages</p
 <section>
   <h2>Probe sweep</h2>
   {sweep_block(R, full=True)[0] or '<p>Not run yet.</p>'}
+</section>
+
+<section>
+  <h2>Size-matched judges</h2>
+  {table(["Judge", "Experiment", "Test unfaithful / all", "AUROC"], [[E(JN.get(j, j)), E(t), f"{x['n_test_unfaithful']} / {x['n_test']}", ci(x)] for j, v in jev.items() for t, x in v.items()], num=(2,)) if jev else '<p>Not run yet.</p>'}
+  {table(["Encoding model", "Comparison", "Probe", "Judge", "Judge score", "Probe − judge [95% CI]"], [[MODELS[m], TN.get(t, t), f3(v['probe']), E(JN.get(j, j)), f3(v['judge']), dci(v)] for m, r in pvj.items() for t, x in r.items() for j, v in x.items()], num=(2, 4)) if pvj else ''}
+  <p class="muted">Prompt: the FormalIn faithfulness prompt ("Is the Lean 4 statement a faithful formalization of the informal statement (same hypotheses, same conclusion, nothing weakened, strengthened or left out)?"). One-word score: log P(TRUE) − log P(FALSE), summing the probability of every vocabulary token that begins either word. Run with Hugging Face transformers on CPU (no GPU was free), bfloat16, on all 680 test rows. The reasoning variant (five sampled answers, share of TRUE) {'is included above.' if cot_done else 'is still running on CPU.'}</p>
+</section>
+
+<section>
+  <h2>Control B: surface form</h2>
+  {table(["Comparison", "Feature", "Faithful mean", "Unfaithful mean", "AUROC of the feature alone"], [[TN[t], E(n), f"{x['faithful']:.1f}", f"{x['unfaithful']:.1f}", f3(x['auroc_alone'])] for t, v in cb.get('surface_means', {}).items() for n, x in v.items()], num=(2, 3, 4)) if cb else ''}
+  <p class="muted">Test rows. Still-true edits are longer than originals on average (they include inserted hypotheses), so length alone reaches 0.62 there; truth-flipping edits are not.</p>
+  {table(["Encoding model", "Comparison", "Edit ranked above its own original", "Rows kept by matching", "AUROC, matched", "AUROC, all rows", "AUROC by token-length quartile"], [[MODELS[m], TN[t], (f"{100 * x['own_original']['share_ranked_above_own_original']:.1f}% of {x['own_original']['pairs']}" if x.get('own_original') else '–'), f"{x['matched']['kept']} of {x['matched']['of']}", f3(x['matched']['auroc_weighted']), f3(x['matched']['auroc_unmatched']), ' · '.join(f3(q['auroc']) for q in x['by_length_quartile'].values())] for m, r in cb.get('models', {}).items() for t, x in r.items()], num=(3, 4, 5)) if cb else ''}
+  <p class="muted">Selected probe (top 64 heads, linear). "Own original": each unfaithful variant against the original of the same problem, which has essentially the same length. Matching: coarsened exact matching on token count (quartiles), numerals (0, 1–2, 3+) and operators (tertiles), faithful rows weighted to the unfaithful distribution; after matching every surface feature has AUROC 0.47–0.55.</p>
+</section>
+
+<section>
+  <h2>Seeds</h2>
+  {table(["Family (best configuration)", "Validation AUROC, mean ± sd", "Test AUROC, mean ± sd", "Validation by seed (42 / 123 / 456)"], [[E(f), f"{v['val_mean']:.4f} ± {v['val_sd']:.4f}", f"{v['test_mean']:.4f} ± {v['test_sd']:.4f}", ' / '.join(f"{x:.4f}" for x in v['by_seed_val'].values())] for f, v in sorted(sdj.get('families', {}).items(), key=lambda kv: -kv[1]['val_mean'])], num=(1, 2)) if sdj else ''}
+  <p class="muted">Means over four models and three comparisons. The seed changes the training rows used to rank heads, the MLP initialisation and the balancing of negatives; the configuration and the split are fixed. Validation winner under each seed: {', '.join(f'{k}: {E(v)}' for k, v in sdj.get('validation_winner_by_seed', {}).items())}.</p>
+  {table(["Model / comparison", "Selected probe, test AUROC mean ± sd over seeds"], [[E(k), f"{v['mean']:.3f} ± {v['sd']:.3f}"] for k, v in sdj.get('selected_per_model_task', {}).items()], num=(1,)) if sdj else ''}
+</section>
+
+<section>
+  <h2>Reporting items</h2>
+  <h3>Confusion matrices (Goedel, selected probe)</h3>
+  {"<img src='figures/confusion_goedel.png' alt='Confusion matrices for eight experiments, Goedel' style='width:100%;max-width:960px;border:1px solid var(--line);border-radius:6px;background:#fff'>" if (out / 'figures' / 'confusion_goedel.png').exists() else ''}
+  {table(["Experiment", "Threshold (validation)", "Matrix [[faithful→faithful, faithful→unfaithful], [unfaithful→faithful, unfaithful→unfaithful]]", "Unfaithful caught", "Faithful flagged"], [[t, f"{v['threshold']:.2f}", E(str(v['matrix'])), f"{100 * v['recall_unfaithful']:.0f}%", f"{100 * v['false_alarm']:.0f}%"] for t, v in rpt.get('confusion', {}).get('goedel', {}).items()], num=(1, 3, 4)) if rpt else ''}
+  <h3>Taxonomy comparison</h3>
+  {"<img src='figures/taxonomy_comparison.png' alt='Specialised, joint and unseen-category AUROC per category and model' style='width:100%;max-width:960px;border:1px solid var(--line);border-radius:6px;background:#fff'>" if (out / 'figures' / 'taxonomy_comparison.png').exists() else ''}
+  <h3>By perturbation level</h3>
+  {table(["Model", "Probe", "Level", "Test edits", "AUROC vs test originals"], [[MODELS[m], t, lv, v['n'], f3(v['auroc'])] for m, r in rpt.get('by_level', {}).items() for t, x in r.items() for lv, v in x.items()], num=(3, 4)) if rpt else ''}
+  <p class="muted">B1: probe trained on truth-flipping edits; V4: probe trained on both kinds. P1 = one component, P2 = a relationship, P3 = structure (scope, not severity).</p>
+  <h3>By subtype (Goedel, probe trained on both kinds)</h3>
+  {table(["Subtype", "Test edits", "AUROC vs test originals"], [[E(k), v['n'], f3(v['auroc'])] for k, v in rpt.get('by_subtype', {}).get('goedel', {}).get('V4', {}).items()], num=(1, 2)) if rpt else ''}
+  <h3>Overlap between the two datasets</h3>
+  {('<p>Each of the ' + str(rpt['overlap']['summary']['natural_language']['n_minif2f']) + ' sampled miniF2F problems against all 57,321 Lean-Workbook problems (TF-IDF cosine of character 3–5-grams). Informal statement: ' + str(rpt['overlap']['summary']['natural_language']['near_duplicates_cos>=0.9']) + ' near-duplicates (cosine ≥ 0.9). Lean statement (after the theorem name): ' + str(rpt['overlap']['summary']['lean_statement']['near_duplicates_cos>=0.9']) + ' at ≥ 0.9, ' + str(rpt['overlap']['summary']['lean_statement']['cos>=0.8']) + ' at ≥ 0.8. Lean-Workbook contains some competition problems verbatim (for example IMO 1959 P1), so the cross-dataset cells D3 and D4 are not fully independent. Whether the autoformalizers were trained on either dataset is not known from their model cards and was not checked.</p>' + table(["Field", "miniF2F", "Closest Lean-Workbook", "Cosine", "miniF2F text", "Lean-Workbook text"], [[f, E(x['minif2f']), E(x['workbook']), f"{x['cos']:.3f}", E(x['a'][:110]), E(x['b'][:110])] for f in ('natural_language', 'lean_statement') for x in rpt['overlap'][f]['examples'][:4]], num=(3,))) if rpt.get('overlap') else ''}
 </section>
 
 <section>
