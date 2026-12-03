@@ -300,11 +300,14 @@ def main():
     # ------------------------------------------------------------------ clean page
     b1 = g["B1|final"]; pc = b1.get("per_category", {})
     swp = sweep_block(R)[1]; sg = swp["results"]["goedel"] if swp else {}
-    res_rows = [["Truth-flipping edits vs originals (all categories)", f"{b1['n_test_unfaithful']} / {b1['n_test'] - b1['n_test_unfaithful']}", ci(sg.get("B1")), ci(b1), ci(g.get("B1|lean_only_final")), ci(g.get("E_tfidf_lean")), ci(g.get("E_modernbert"))]]
+    lop = R / "sweep" / "lean_only_control.json"
+    lo_all = json.loads(lop.read_text()) if lop.exists() else {}
+    lo = {t: x["lean_only_own_heads"] for t, x in lo_all.get("goedel", {}).items()}
+    res_rows = [["Truth-flipping edits vs originals (all categories)", f"{b1['n_test_unfaithful']} / {b1['n_test'] - b1['n_test_unfaithful']}", ci(sg.get("B1")), ci(lo.get("B1")), ci(b1), ci(g.get("B1|lean_only_final")), ci(g.get("E_tfidf_lean")), ci(g.get("E_modernbert"))]]
     for k_, lab in (("V1", "Still-true, meaning-changed edits vs originals"), ("V6", "Still-true edits vs equivalent rewrites")):
         v = g.get(f"{k_}|final")
         if v:
-            res_rows.append([lab, f"{v['n_test_unfaithful']} / {v['n_test'] - v['n_test_unfaithful']}", ci(sg.get(k_)), ci(v), ci(g.get(f"{k_}|lean_only_final")), ci(g.get(f"E_tfidf_lean_{k_}")), ci(g.get(f"E_modernbert_{k_}"))])
+            res_rows.append([lab, f"{v['n_test_unfaithful']} / {v['n_test'] - v['n_test_unfaithful']}", ci(sg.get(k_)), ci(lo.get(k_)), ci(v), ci(g.get(f"{k_}|lean_only_final")), ci(g.get(f"E_tfidf_lean_{k_}")), ci(g.get(f"E_modernbert_{k_}"))])
     cat_rows = [[f"{t} · {E(REGISTRY[t].name)}", g[f"A_{t}|final"]["n_test_unfaithful"], f3(g[f"A_{t}|final"]["auroc"]), f3(pc.get(t)), f3(g.get(f"C1_{t}|final", {}).get("auroc"))] for t in ("T1", "T2", "T3", "T4") if f"A_{t}|final" in g]
     model_rows = [[MODELS[m], f3(s_["B1|final"]["auroc"]), f3(s_.get("V1|final", {}).get("auroc")), f3(s_.get("V6|final", {}).get("auroc"))] for m, s_ in sel.items()]
     logs_link = f"<a href='{a.logs_url}'>FormalIn2-Logs</a>" if a.logs_url else "FormalIn2-Logs"
@@ -362,8 +365,10 @@ def main():
   <h3>3.4 Results (test AUROC, Goedel)</h3>
   {chart(g)}
   <p class="muted">Dots are test AUROC; bars are 95% intervals from resampling test problems. Hover a dot for the numbers.</p>
-  {table(["Comparison", "Test unfaithful / faithful", "Selected probe (attention heads, shared)", "Linear probe, one layer", "Same, Lean alone", "TF-IDF", "ModernBERT"], res_rows, num=(1,))}
-  <p class="muted">The chart shows the linear one-layer probe, which has the matching Lean-only control; the selected attention-head probe from the sweep is the first column of the table.</p>
+  {table(["Comparison", "Test unfaithful / faithful", "Selected probe: attention heads, pair", "Same, Lean alone", "Linear one-layer probe, pair", "Same, Lean alone", "TF-IDF", "ModernBERT"], res_rows, num=(1,))}
+  <p class="muted">The chart shows the linear one-layer probe. The selected probe (top 64 attention heads, linear, shared by the four models) is in the first two columns; its Lean-alone control re-ranks the heads on activations from the Lean statement alone, so it gets the same chance to pick its best heads.</p>
+  {table(["Encoding model", "Truth-flipping: pair / Lean alone", "Still true: pair / Lean alone", "Still true vs rewrites: pair / Lean alone"], [[MODELS[m]] + [f"{f3(lo_all[m][t]['pair']['auroc'])} / {f3(lo_all[m][t]['lean_only_own_heads']['auroc'])}" for t in ("B1", "V1", "V6")] for m in lo_all], num=(1, 2, 3)) if lo_all else ""}
+  <p>With the selected probe, seeing the informal statement adds 0.04–0.13 AUROC over the Lean statement alone on Goedel and StepFun, most on the still-true class (0.964 against 0.837 on Goedel). For Herald and Kimina against equivalent rewrites the gain is small (0.02–0.05).</p>
   <p>The probe separates both kinds of unfaithful statement from faithful ones, and beats the text baselines in each comparison. The second and third rows contain only true statements, so truth value cannot explain them; the third compares two groups that were both edited. In every row the probe that sees only the Lean statement is not far behind, which is the caveat stated at the top.</p>
   <h3>One probe per category, or one for all?</h3>
   {table(["Category", "Test unfaithful", "Probe trained on this category", "Joint probe, scored on this category", "Probe that never saw this category"], cat_rows, num=(1, 2, 3, 4))}
