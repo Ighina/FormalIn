@@ -153,6 +153,71 @@ def chart(sel):
     return f"<div class='chart'>{''.join(s)}</div><div class='legend'>{leg}</div>"
 
 
+def params_section(R, sel, cfg):
+    """Section 3.3: what the probe is, what was swept, what was selected (from results_all_layers.csv)."""
+    import pandas as pd
+    L = {m: json.loads((R / "activations" / m / "index.json").read_text()) for m in sel}
+    df = {m: pd.read_csv(R / "results" / m / "results_all_layers.csv") for m in sel}
+    for m in df:
+        df[m] = df[m][(df[m].status == "ok") & (df[m].anchor == "final")]
+    names = [("A_T1", "T1 only"), ("A_T2", "T2 only"), ("A_T3", "T3 only"), ("A_T4", "T4 only"), ("B1", "all categories, truth-flipping"), ("V1", "still true, meaning changed"),
+             ("V6", "still true vs equivalent rewrites"), ("V4", "both kinds together")]
+    g, d = sel["goedel"], df["goedel"]
+    rows = []
+    for k, lab in names:
+        v = g.get(f"{k}|final")
+        if not v:
+            continue
+        cs = d[(d.name == k) & (d.layer == v["layer"])].C
+        rows.append([f"{E(lab)}", f"{v['layer']} of {L['goedel']['n_layers']}", ", ".join(f"{c:g}" for c in sorted(set(cs))), f3(v["val_auroc"]), f3(v["auroc"])])
+    others = [[MODELS[m], f"{L[m]['n_layers']} blocks, width {L[m]['hidden_size']}"] + [f"{sel[m][f'{k}|final']['layer']}" if f"{k}|final" in sel[m] else "–" for k in ("B1", "V1", "V6")] for m in sel]
+    # validation AUROC by layer, Goedel
+    series = [("B1", "Truth-flipping", "--s1"), ("V1", "Still true, meaning changed", "--s2"), ("V6", "Still true vs rewrites", "--s3")]
+    W, H, l, r, t, b = 900, 300, 46, 190, 14, 34
+    nl = L["goedel"]["n_layers"]
+    X = lambda x: l + x / nl * (W - l - r); Y = lambda y: t + (1.0 - max(min(y, 1.0), 0.5)) / 0.5 * (H - t - b)
+    sv = [f"<svg viewBox='0 0 {W} {H}' role='img' aria-label='Validation AUROC by layer, Goedel'>"]
+    for yv in (0.5, 0.6, 0.7, 0.8, 0.9, 1.0):
+        sv.append(f"<line x1='{l}' y1='{Y(yv):.1f}' x2='{W - r}' y2='{Y(yv):.1f}' stroke='var(--line)' stroke-width='1'/><text x='{l - 8}' y='{Y(yv) + 4:.1f}' text-anchor='end' font-size='12' fill='var(--ink2)' font-family='var(--mono)'>{yv:.1f}</text>")
+    for xv in range(0, nl + 1, 6):
+        sv.append(f"<text x='{X(xv):.1f}' y='{H - 12}' text-anchor='middle' font-size='12' fill='var(--ink2)' font-family='var(--mono)'>{xv}</text>")
+    sv.append(f"<text x='{(l + W - r) / 2:.0f}' y='{H - 0.5}' text-anchor='middle' font-size='12' fill='var(--ink2)'>layer (0 = embeddings)</text>")
+    ends = []
+    for k, lab, col in series:
+        c = d[d.name == k].groupby("layer").val_auroc.mean()
+        if c.empty:
+            continue
+        pts = " ".join(f"{X(i):.1f},{Y(v):.1f}" for i, v in c.items())
+        sv.append(f"<polyline points='{pts}' fill='none' stroke='var({col})' stroke-width='2' stroke-linejoin='round'/>")
+        best = g[f"{k}|final"]["layer"]
+        sv.append(f"<g><title>{E(lab)}: selected layer {best}, validation AUROC {c[best]:.3f}</title><circle cx='{X(best):.1f}' cy='{Y(c[best]):.1f}' r='5.5' fill='var({col})' stroke='var(--surface)' stroke-width='2'/></g>")
+        ends.append([Y(c.iloc[-1]), lab, col])
+    ends.sort()
+    for i in range(1, len(ends)):                      # keep the end labels apart
+        ends[i][0] = max(ends[i][0], ends[i - 1][0] + 15)
+    for yy, lab, col in ends:
+        sv.append(f"<circle cx='{W - r + 12}' cy='{yy:.1f}' r='4' fill='var({col})'/><text x='{W - r + 22}' y='{yy + 4:.1f}' font-size='12.5' fill='var(--ink)'>{E(lab)}</text>")
+    sv.append("</svg>")
+    Cs = ", ".join(f"{c:g}" for c in cfg["probe"]["C"])
+    return f"""
+  <h3>3.3 Probe parameters</h3>
+  <dl>
+    <dt>Features</dt><dd>The residual stream after one transformer block, at the final input token: one vector of width {L['goedel']['hidden_size']} for Goedel, standardised on the training rows. One probe per layer; layers are not combined.</dd>
+    <dt>Classifier</dt><dd>Logistic regression with L2 regularisation and class weighting (scikit-learn, L-BFGS, at most 400 iterations; some fits stopped at that cap).</dd>
+    <dt>Swept</dt><dd><strong>Layer</strong>: every layer, {L['goedel']['n_layers'] + 1} for Goedel (embeddings and {L['goedel']['n_layers']} blocks). <strong>Regularisation C</strong>: {Cs}. So {(L['goedel']['n_layers'] + 1) * len(cfg['probe']['C'])} fits per experiment for Goedel.</dd>
+    <dt>Selection</dt><dd>The layer and C with the highest AUROC on the validation problems, separately for each experiment and each model. The test problems are scored once with that choice.</dd>
+    <dt>Seeds</dt><dd>{', '.join(str(x) for x in cfg['probe']['random_seeds'])}. They change only which negatives are subsampled to balance categories in the joint experiments; results are the mean.</dd>
+    <dt>Not swept</dt><dd><strong>No attention heads and no MLP</strong>, unlike FormalIn: the plan fixed a linear probe on the residual stream. The read position is fixed too. Two other read-outs are reported as fixed comparisons, not selected: the mean over the Lean statement's tokens, and the final token when the model sees the Lean statement alone.</dd>
+    <dt>Difference from FormalIn</dt><dd>FormalIn chose one configuration shared by all four models. Here each model and experiment has its own layer, which is the more favourable protocol; a shared choice is still to be done.</dd>
+  </dl>
+  {table(["Experiment (Goedel)", "Selected layer", "Selected C", "Validation AUROC", "Test AUROC"], rows, num=(1, 2, 3, 4))}
+  <div class='chart'>{''.join(sv)}</div>
+  <p class="muted">Validation AUROC of the probe at each layer, Goedel; the dot marks the selected layer. At the embeddings the probe is at chance; it reaches 0.7–0.8 in the first third of the network, climbs between layers 12 and 20, and is flat from about layer 20 on, so the exact choice among the later layers matters little.</p>
+  {table(["Encoding model", "Size", "Layer: truth-flipping", "Layer: still true", "Layer: still true vs rewrites"], others, num=(2, 3, 4))}
+"""
+
+
+
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--config", default="configs/pilot.yaml"); ap.add_argument("--out", required=True)
     ap.add_argument("--logs-url", default=""); ap.add_argument("--clean-url", default=""); ap.add_argument("--running", default="")
@@ -241,7 +306,8 @@ def main():
     <dt>Baselines</dt><dd>The same probe on the Lean statement alone; TF-IDF of the Lean text; ModernBERT fine-tuned on the informal and Lean text. All on the same rows and split.</dd>
   </dl>
 
-  <h3>3.3 Results (test AUROC, Goedel)</h3>
+  {params_section(R, sel, cfg)}
+  <h3>3.4 Results (test AUROC, Goedel)</h3>
   {chart(g)}
   <p class="muted">Dots are test AUROC; bars are 95% intervals from resampling test problems. Hover a dot for the numbers.</p>
   {table(["Comparison", "Test unfaithful / faithful", "Probe, pair", "Probe, Lean alone", "TF-IDF", "ModernBERT"], res_rows, num=(1,))}
