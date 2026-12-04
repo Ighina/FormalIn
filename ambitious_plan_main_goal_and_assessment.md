@@ -1,6 +1,10 @@
-# Ambitious plan: a logical-faithfulness signal shared across formal languages
+# FormOSA: Formalising in multiple languages Over shared internal States from Autoformalisers
 
-Written 2026-12-04. Builds on the Lean-perturbation pilot (FormalIn2, `new_plan/`). Status: proposal, nothing run.
+Ambitious follow-up to FormalIn2. Written 2026-12-04; project named FormOSA by the user the same day. Builds on the
+Lean-perturbation pilot (FormalIn2, `new_plan/`). Status: proposal, nothing run.
+
+**Basic question:** can we identify internal logical directions in LLMs by fitting formal-language-invariant
+probes that predict corrupted (unfaithful) formalizations?
 
 ---
 
@@ -149,9 +153,24 @@ All variants trained on Lean (and Isabelle), tested on the held-out language:
    Simplest and closed-form; the baseline for the rest.
 2. **Consistency on parallel pairs.** Add a penalty for different scores on the Lean and Isabelle versions of the
    same problem and edit (the same edit type applied to both parallel statements).
-3. **Invariance across languages as environments.** IRM-style penalty or domain-adversarial training with
-   language as the domain; MLP and linear variants.
-4. **Shared subspace first.** Align Lean and Isabelle activations on parallel pairs (CCA or orthogonal Procrustes),
+3. **Adversarial language-blind probe** (added by the user, 2026-12-04; the main variant). The linear probe is
+   fine-tuned to do two things at once: predict the outcome (faithful or not), and leave the target language
+   unpredictable.
+   - Probe: a linear projection `z = W h` of the activation `h` (k dimensions; k = 1 is a single direction, k = 8–32
+     a subspace), an outcome head `σ(aᵀz + b)`, and a language adversary `softmax(U z + c)` that tries to name
+     the formal language from `z`.
+   - Objective: `min over W, a` of `[ L_outcome(W, a) − λ · L_language(W, U*) ]`, where `U*` is the best adversary
+     for the current `W`. Trained with a gradient-reversal layer between `z` and the adversary (Ganin et al.,
+     2016) or with alternating updates; linear and small-MLP adversaries.
+   - λ and k chosen without the test language: train on Lean and Isabelle, validate on held-out problems of both,
+     pick the λ that keeps outcome AUROC within a set margin while language-ID AUROC on `z` is lowest. The third
+     language is scored once.
+   - Report the trade-off curve over λ: outcome AUROC against language-ID AUROC, in-language and on the held-out
+     language.
+   - Check afterwards with a fresh language classifier (linear and MLP) trained on the frozen `z`: an adversary
+     that has been fooled during training is not proof that the language is gone.
+4. **Invariance penalty.** IRM-style penalty with languages as environments, as a second route to the same goal.
+5. **Shared subspace first.** Align Lean and Isabelle activations on parallel pairs (CCA or orthogonal Procrustes),
    fit the probe in the shared subspace.
 
 Report each against the unconstrained probe on criteria 1–4. The constraint is only useful if it improves transfer
@@ -184,7 +203,7 @@ after one week.
 |---|---|---|---|
 | E1 in-language | L | L (held-out problems) | AUROC, per kind (truth-flipping, still true, vs rewrites) |
 | E2 transfer | Lean | Isabelle, Rocq | AUROC; drop from E1 |
-| E3 constrained | Lean (+ Isabelle) with constraint | Rocq (never seen) | AUROC vs E1 on Rocq; language-ID AUROC on the projection |
+| E3 constrained | Lean + Isabelle with a constraint (adversarial probe first; erasure, consistency, invariance penalty, shared subspace) | Rocq (never seen) | AUROC vs E1 on Rocq; language-ID AUROC on the projection, from a fresh classifier; trade-off curve over λ |
 | E4 parallel consistency | any | parallel test pairs | correlation of scores; share of pairs with the same decision |
 | E5 not-truth | any | still-true class; pair vs formal-alone | AUROC gap |
 | E6 causal | – | patched / steered runs | change in the model's own faithfulness answer |

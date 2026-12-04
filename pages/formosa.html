@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FormOSA</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap">
+<style>
+/*
+VOICE: a research proposal read by collaborators; precise, calm, every claim testable.
+IDEA: an engineering datasheet for an experiment: a title strip, one schematic, then exact panels.
+PICTURE: the method schematic: one problem in three formal languages, one encoder, a probe with an outcome head and a language adversary.
+COLOUR and TYPE: cobalt title strip, white ground, black ink, pale blue zones; Space Grotesk for headings, Inter for text, a mono face only for Lean/Isabelle/Rocq code.
+LAYOUT: full-width strip, schematic in the first screen, then sections in one column up to 1100px, tables full width.
+*/
+:root{color-scheme:light dark;
+  --bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0b0d14,#e8ebf5);--ink2:light-dark(#4a5068,#a9b0c8);
+  --zone:light-dark(#eef2ff,#141a2e);--line:light-dark(#d7ddf0,#27304d);--cobalt:light-dark(#1240e0,#5b7cff);
+  --strip:#1240e0;--stripink:#ffffff;--warn:light-dark(#b3261e,#ff8a80);--ok:light-dark(#1a7f4b,#5fd39a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,system-ui,sans-serif;font-weight:600;line-height:1.1;text-wrap:balance;margin:0}
+h1{font-size:clamp(40px,7vw,64px);letter-spacing:-.01em}
+h2{font-size:clamp(26px,3.2vw,34px)}
+h3{font-size:19px;margin-top:8px}
+p{margin:0;max-width:68ch}
+a{color:var(--cobalt)}
+code,.mono{font-family:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;font-size:13.5px}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1100px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+.strip{background:var(--strip);color:var(--stripink)}
+.strip .wrap{gap:12px}
+.strip p{color:#dfe6ff;font-size:17px}
+.strip .exp{font-family:"Space Grotesk",Inter,sans-serif;font-size:clamp(17px,2vw,21px);font-weight:500;color:#ffffff}
+.strip .exp b{font-weight:600;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px}
+.q{border-left:3px solid #ffffff;padding:6px 0 6px 16px;font-size:clamp(18px,2.2vw,22px);line-height:1.4;color:#ffffff;max-width:62ch}
+.links{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14.5px}
+.links a{color:#ffffff;text-decoration:none;border-bottom:1px solid #9fb3ff}
+.zone{background:var(--zone)}
+figure{margin:0}
+.fig svg{display:block;width:100%;height:auto;color:var(--ink)}
+.fig .narrow{display:none}
+@media(max-width:640px){.fig .wide{display:none}.fig .narrow{display:block}}
+figcaption{font-size:14px;color:var(--ink2);margin-top:8px;max-width:80ch}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:18px}
+.panel{border:1px solid var(--line);border-radius:6px;padding:16px 18px;background:var(--bg);display:flex;flex-direction:column;gap:8px}
+.panel h3{margin:0}
+.tests{counter-reset:t;list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px}
+.tests li{border:1px solid var(--line);border-radius:6px;padding:12px 14px;background:var(--bg)}
+.tests li b{display:block;font-family:"Space Grotesk",Inter,sans-serif;font-size:17px;margin-bottom:2px}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:6px}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{padding:9px 12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
+th{background:var(--zone);font-weight:600;font-size:13.5px;color:var(--ink2)}
+tr:last-child td{border-bottom:0}
+td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.phases{display:flex;flex-direction:column;gap:8px}
+.ph{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr);gap:4px 16px;align-items:start;padding:12px 0;border-top:1px solid var(--line)}
+.ph h3{margin:0;font-size:17px}
+.ph .wk{font-size:13.5px;color:var(--ink2)}
+.ph .bar{height:8px;background:var(--zone);border-radius:4px;position:relative;margin-top:6px}
+.ph .bar i{position:absolute;top:0;bottom:0;background:var(--cobalt);border-radius:4px}
+.gate{color:var(--warn);font-weight:600}
+.formula{background:var(--zone);border-radius:6px;padding:12px 14px;font-family:"JetBrains Mono",ui-monospace,monospace;font-size:14px;overflow-x:auto;white-space:pre}
+.odds{display:flex;flex-direction:column;gap:12px}
+.odd{display:grid;grid-template-columns:minmax(0,1fr) 4.5em;gap:4px 12px;align-items:center}
+.odd .lab{font-size:15px}
+.odd .val{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.odd .track{grid-column:1/-1;height:10px;background:var(--zone);border-radius:5px;overflow:hidden}
+.odd .track i{display:block;height:100%;background:var(--cobalt)}
+.risk{display:grid;grid-template-columns:7em minmax(0,1fr);gap:4px 14px;padding:10px 0;border-top:1px solid var(--line)}
+.risk .lvl{font-weight:600;font-size:14px}
+.lvl.h{color:var(--warn)}.lvl.m{color:var(--cobalt)}
+ul.src{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:5px;font-size:14.5px}
+.note{font-size:14px;color:var(--ink2)}
+.new{display:inline-block;font-size:12.5px;font-weight:600;color:var(--bg);background:var(--cobalt);border-radius:3px;padding:0 6px;margin-left:6px;vertical-align:2px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--ink2);font-size:12.5px}.stack td:empty{display:none}
+  .ph{grid-template-columns:1fr}.risk{grid-template-columns:1fr}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band strip">
+  <div class="wrap">
+    <h1>FormOSA</h1>
+    <div class="exp"><b>Form</b>alising in multiple languages <b>O</b>ver <b>S</b>hared internal States from <b>A</b>utoformalisers</div>
+    <div class="q">Can we find internal logical directions in a language model by fitting probes that predict unfaithful formalizations while being blind to which formal language they are reading?</div>
+    <p>An ambitious follow-up to FormalIn2. Proposal written 4 December 2026; nothing has been run yet.</p>
+    <nav class="links" aria-label="Sections"><a href="#origin">Where it comes from</a><a href="#tests">What would count</a><a href="#adversarial">Adversarial probe</a><a href="#plan">Plan</a><a href="#resources">Resources</a><a href="#experiments">Experiments</a><a href="#literature">Literature</a><a href="#assessment">Assessment</a><a href="#sources">Sources</a></nav>
+  </div>
+</header>
+
+<section class="band" aria-label="Method schematic">
+  <div class="wrap">
+    <figure class="fig">
+      <svg class="wide" viewBox="0 0 1000 400" role="img" aria-label="The same problem written in Lean, Isabelle and Rocq goes through one encoder; a linear projection z feeds an outcome head that must say whether the formalization is unfaithful and a language adversary, behind a gradient-reversal layer, that must fail to name the language; Rocq is used only for testing.">
+        <defs>
+          <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker>
+          <marker id="arc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--cobalt)"/></marker>
+        </defs>
+        <text x="20" y="26" font-size="13" fill="currentColor" opacity=".7">one problem, three formal languages (edit: 3 becomes 4)</text>
+        <g font-family="JetBrains Mono, monospace" font-size="11.5" fill="currentColor">
+          <rect x="20" y="40" width="330" height="92" rx="6" fill="var(--zone)" stroke="var(--line)"/>
+          <text x="34" y="62" font-family="Space Grotesk, Inter, sans-serif" font-size="14" font-weight="600">Lean 4 · train</text>
+          <text x="34" y="84">theorem t (a b : ℝ) (h₀ : a + b = 5)</text>
+          <text x="34" y="102">  (h₁ : a - b = 1) : a = <tspan fill="var(--warn)" font-weight="600">4</tspan></text>
+          <rect x="20" y="146" width="330" height="92" rx="6" fill="var(--zone)" stroke="var(--line)"/>
+          <text x="34" y="168" font-family="Space Grotesk, Inter, sans-serif" font-size="14" font-weight="600">Isabelle/HOL · train</text>
+          <text x="34" y="190">lemma t: fixes a b :: real</text>
+          <text x="34" y="208">  assumes "a + b = 5" "a - b = 1" shows "a = <tspan fill="var(--warn)" font-weight="600">4</tspan>"</text>
+          <rect x="20" y="252" width="330" height="92" rx="6" fill="none" stroke="currentColor" stroke-dasharray="5 4" opacity=".9"/>
+          <text x="34" y="274" font-family="Space Grotesk, Inter, sans-serif" font-size="14" font-weight="600">Rocq · held out, test only</text>
+          <text x="34" y="296">Theorem t (a b : R) :</text>
+          <text x="34" y="314">  a + b = 5 -> a - b = 1 -> a = <tspan fill="var(--warn)" font-weight="600">4</tspan>.</text>
+        </g>
+        <text x="20" y="372" font-size="12.5" fill="currentColor" opacity=".7">each paired with the informal statement: "a + b = 5 and a − b = 1; show a = 3"</text>
+        <line x1="350" y1="86" x2="420" y2="180" stroke="currentColor" stroke-width="1.5" marker-end="url(#ar)"/>
+        <line x1="350" y1="192" x2="420" y2="192" stroke="currentColor" stroke-width="1.5" marker-end="url(#ar)"/>
+        <line x1="350" y1="298" x2="420" y2="204" stroke="currentColor" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#ar)"/>
+        <rect x="424" y="150" width="140" height="84" rx="6" fill="var(--bg)" stroke="currentColor" stroke-width="1.5"/>
+        <text x="494" y="184" text-anchor="middle" font-family="Space Grotesk, Inter, sans-serif" font-size="15" font-weight="600" fill="currentColor">one encoder</text>
+        <text x="494" y="204" text-anchor="middle" font-size="12" fill="currentColor" opacity=".75">frozen LLM</text>
+        <line x1="564" y1="192" x2="616" y2="192" stroke="currentColor" stroke-width="1.5" marker-end="url(#ar)"/>
+        <text x="590" y="182" text-anchor="middle" font-size="12" fill="currentColor">h</text>
+        <rect x="620" y="160" width="96" height="64" rx="6" fill="var(--cobalt)"/>
+        <text x="668" y="190" text-anchor="middle" font-family="Space Grotesk, Inter, sans-serif" font-size="15" font-weight="600" fill="#fff">z = W h</text>
+        <text x="668" y="209" text-anchor="middle" font-size="11.5" fill="#fff">linear probe</text>
+        <path d="M716,180 C760,150 770,96 812,96" fill="none" stroke="var(--cobalt)" stroke-width="2" marker-end="url(#arc)"/>
+        <path d="M716,206 C760,236 770,290 812,290" fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#ar)"/>
+        <rect x="816" y="62" width="168" height="72" rx="6" fill="var(--bg)" stroke="var(--cobalt)" stroke-width="2"/>
+        <text x="900" y="90" text-anchor="middle" font-family="Space Grotesk, Inter, sans-serif" font-size="14.5" font-weight="600" fill="currentColor">outcome head</text>
+        <text x="900" y="110" text-anchor="middle" font-size="12" fill="currentColor">unfaithful? must succeed</text>
+        <rect x="816" y="256" width="168" height="72" rx="6" fill="var(--bg)" stroke="currentColor" stroke-width="1.5"/>
+        <text x="900" y="284" text-anchor="middle" font-family="Space Grotesk, Inter, sans-serif" font-size="14.5" font-weight="600" fill="currentColor">language adversary</text>
+        <text x="900" y="304" text-anchor="middle" font-size="12" fill="currentColor">which language? must fail</text>
+        <rect x="738" y="226" width="78" height="22" rx="4" fill="var(--zone)" stroke="var(--line)"/>
+        <text x="777" y="241" text-anchor="middle" font-size="11" fill="currentColor">reverse grad</text>
+        <text x="900" y="360" text-anchor="middle" font-size="12" fill="currentColor" opacity=".75">language must be unreadable from z</text>
+      </svg>
+      <svg class="narrow" viewBox="0 0 360 620" role="img" aria-label="Lean and Isabelle versions of a problem train a probe through one encoder; the probe must predict unfaithfulness and hide the language; Rocq is held out for testing.">
+        <defs><marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+        <g font-family="Space Grotesk, Inter, sans-serif" font-size="14" font-weight="600" fill="currentColor">
+          <rect x="10" y="10" width="106" height="64" rx="6" fill="var(--zone)" stroke="var(--line)"/><text x="63" y="38" text-anchor="middle">Lean 4</text><text x="63" y="58" text-anchor="middle" font-size="12" font-weight="400">train</text>
+          <rect x="127" y="10" width="106" height="64" rx="6" fill="var(--zone)" stroke="var(--line)"/><text x="180" y="38" text-anchor="middle">Isabelle</text><text x="180" y="58" text-anchor="middle" font-size="12" font-weight="400">train</text>
+          <rect x="244" y="10" width="106" height="64" rx="6" fill="none" stroke="currentColor" stroke-dasharray="5 4"/><text x="297" y="38" text-anchor="middle">Rocq</text><text x="297" y="58" text-anchor="middle" font-size="12" font-weight="400">test only</text>
+        </g>
+        <line x1="63" y1="74" x2="160" y2="146" stroke="currentColor" stroke-width="1.5" marker-end="url(#ar2)"/>
+        <line x1="180" y1="74" x2="180" y2="146" stroke="currentColor" stroke-width="1.5" marker-end="url(#ar2)"/>
+        <line x1="297" y1="74" x2="200" y2="146" stroke="currentColor" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#ar2)"/>
+        <rect x="90" y="150" width="180" height="64" rx="6" fill="var(--bg)" stroke="currentColor" stroke-width="1.5"/>
+        <text x="180" y="180" text-anchor="middle" font-family="Space Grotesk, Inter, sans-serif" font-size="15" font-weight="600" fill="currentColor">one encoder</text>
+        <text x="180" y="200" text-anchor="middle" font-size="12" fill="currentColor">frozen LLM</text>
+        <line x1="180" y1="214" x2="180" y2="262" stroke="currentColor" stroke-width="1.5" marker-end="url(#ar2)"/>
+        <text x="192" y="244" font-size="12" fill="currentColor">h</text>
+        <rect x="120" y="266" width="120" height="60" rx="6" fill="var(--cobalt)"/>
+        <text x="180" y="294" text-anchor="middle" font-family="Space Grotesk, Inter, sans-serif" font-size="15" font-weight="600" fill="#fff">z = W h</text>
+        <text x="180" y="313" text-anchor="middle" font-size="11.5" fill="#fff">linear probe</text>
+        <line x1="150" y1="326" x2="90" y2="406" stroke="var(--cobalt)" stroke-width="2" marker-end="url(#ar2)"/>
+        <line x1="210" y1="326" x2="270" y2="406" stroke="currentColor" stroke-width="1.5" marker-end="url(#ar2)"/>
+        <rect x="10" y="410" width="160" height="70" rx="6" fill="var(--bg)" stroke="var(--cobalt)" stroke-width="2"/>
+        <text x="90" y="438" text-anchor="middle" font-family="Space Grotesk, Inter, sans-serif" font-size="14" font-weight="600" fill="currentColor">outcome head</text>
+        <text x="90" y="460" text-anchor="middle" font-size="12" fill="currentColor">must succeed</text>
+        <rect x="190" y="410" width="160" height="70" rx="6" fill="var(--bg)" stroke="currentColor" stroke-width="1.5"/>
+        <text x="270" y="438" text-anchor="middle" font-family="Space Grotesk, Inter, sans-serif" font-size="14" font-weight="600" fill="currentColor">language adversary</text>
+        <text x="270" y="460" text-anchor="middle" font-size="12" fill="currentColor">must fail</text>
+        <text x="270" y="504" text-anchor="middle" font-size="12" fill="currentColor">behind a gradient-</text>
+        <text x="270" y="520" text-anchor="middle" font-size="12" fill="currentColor">reversal layer</text>
+        <text x="180" y="580" text-anchor="middle" font-size="12.5" fill="currentColor" opacity=".8">Example edit: "show a = 3" written as a = 4</text>
+        <text x="180" y="600" text-anchor="middle" font-size="12.5" fill="currentColor" opacity=".8">in all three languages</text>
+      </svg>
+      <figcaption>The method in one picture. Unfaithful versions of the same problems are created and certified inside each formal language. One frozen model reads every (informal, formal) pair. The probe is a linear projection trained to predict unfaithfulness while an adversary tries to tell the language from the same projection; the gradient-reversal layer pushes the projection to hide it. The decisive test is a language the probe never saw. The code above is an illustrative example, not taken from a dataset.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="band zone" id="origin">
+  <div class="wrap">
+    <h2>Where it comes from</h2>
+    <p>FormalIn2 showed, on Lean only, that an autoformalizer's internal state separates faithful from unfaithful formalizations: test AUROC 0.975 for edits that make the statement false, 0.964 for edits that keep it true but change what it says, and 0.938 against rewrites that change only the wording (Goedel-Formalizer-V2-8B, top-64 attention heads, linear). It also beat size-matched judges and text classifiers.</p>
+    <p>Two questions are left open, and FormOSA takes them on. Is the signal about Lean, or about logic? And how much of it is just "this formal statement is false"? A probe that sees only the Lean statement already reaches 0.84–0.89, so the second worry is real.</p>
+  </div>
+</section>
+
+<section class="band" id="tests">
+  <div class="wrap">
+    <h2>What would count as a logical direction</h2>
+    <p>Each criterion is a test that can fail. A direction that passes all five is evidence of a representation of logical faithfulness, not of a formal language.</p>
+    <ol class="tests">
+      <li><b>Held-out language</b>Trained on Lean and Isabelle, it detects unfaithfulness in Rocq, which it never saw, close to a probe trained on Rocq.</li>
+      <li><b>Language-blind</b>A fresh classifier cannot tell the language from the probe's projection (AUROC near 0.5), though it can from the full activation.</li>
+      <li><b>Parallel agreement</b>The same edit on the Lean and Isabelle versions of a problem gets the same score.</li>
+      <li><b>Not just truth</b>It catches edits that keep the statement true, and the informal statement matters: the pair beats the formal statement alone by a clear margin.</li>
+      <li><b>Causal</b>Patching the subspace from an Isabelle run into the parallel Lean run, or steering along it, changes the model's own judgement of faithfulness, in every language.</li>
+    </ol>
+  </div>
+</section>
+
+<section class="band zone" id="adversarial">
+  <div class="wrap">
+    <h2>The adversarial language-blind probe <span class="new">main variant</span></h2>
+    <p>The linear probe is fine-tuned to do two things at once: predict the outcome, and make the formal language impossible to predict from what it computes.</p>
+    <div class="formula">z = W h                          projection of the activation (k = 1 direction, or k = 8–32 subspace)
+p(unfaithful) = σ(aᵀz + b)       outcome head
+q(language)   = softmax(U z + c) language adversary
+
+minimise over W, a:   L_outcome(W, a)  −  λ · L_language(W, U*)
+                      where U* is the best adversary for the current W
+                      (gradient-reversal layer, or alternating updates)</div>
+    <div class="grid2">
+      <div class="panel"><h3>Choosing λ and k without the test language</h3><p>Train on Lean and Isabelle; validate on their held-out problems; keep outcome AUROC within a set margin of the unconstrained probe and choose the λ with the lowest language-ID AUROC on z. Rocq is scored once, at the end.</p></div>
+      <div class="panel"><h3>What gets reported</h3><p>The trade-off curve over λ: outcome AUROC against language-ID AUROC, in-language and on the held-out language. Linear and small-MLP adversaries.</p></div>
+      <div class="panel"><h3>Checking it really forgot</h3><p>After training, a fresh linear and MLP classifier is fitted on the frozen z to name the language. An adversary fooled during training does not prove the language is gone.</p></div>
+      <div class="panel"><h3>Compared against</h3><p>The unconstrained probe; erasing the language first (LEACE); a consistency penalty on parallel pairs; an invariance penalty with languages as environments; a probe fitted in a shared Lean–Isabelle subspace.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="plan">
+  <div class="wrap">
+    <h2>Plan</h2>
+    <p>About 10–14 weeks to the causal tests for one person with agent support. Phase 0 decides, after one week, whether to continue.</p>
+    <div class="phases">
+      <div class="ph"><div><h3>0 · Encoder and go/no-go</h3><div class="wk">week 1</div></div><div><p>Install Isabelle; compile the miniF2F Isabelle statements; make a quick certified set of simple edits in Lean and Isabelle; compare 3–4 encoders. <span class="gate">Continue only if</span> some encoder reaches AUROC ≥ 0.85 in both languages and zero-shot Lean→Isabelle transfer ≥ 0.70.</p><div class="bar"><i style="left:0;width:7%"></i></div></div></div>
+      <div class="ph"><div><h3>1 · Perturbations in Isabelle, then Rocq</h3><div class="wk">weeks 2–5</div></div><div><p>Port the edit engine and the taxonomy so each edit type means the same in every language. Certify in Isabelle with Sledgehammer (proofs) and Nitpick or Quickcheck (counterexamples, reconstructed as proofs); in Rocq with lia, nia and CoqHammer. Reuse the statement guard and the agentic prover.</p><div class="bar"><i style="left:7%;width:29%"></i></div></div></div>
+      <div class="ph"><div><h3>2 · Per-language probes and transfer</h3><div class="wk">weeks 6–7</div></div><div><p>Same miniF2F problems in the same split in every language. Shared hyperparameters. Full transfer matrix: train on one language, test on each other.</p><div class="bar"><i style="left:36%;width:14%"></i></div></div></div>
+      <div class="ph"><div><h3>3 · Language-blind probes</h3><div class="wk">weeks 8–10</div></div><div><p>The adversarial probe first, then the four comparison methods. Train on Lean and Isabelle, test on Rocq.</p><div class="bar"><i style="left:50%;width:21%"></i></div></div></div>
+      <div class="ph"><div><h3>4 · Causal tests</h3><div class="wk">weeks 11–12</div></div><div><p>Cross-language patching of the selected subspace; steering with random-direction controls; effect on the model's own faithfulness answer.</p><div class="bar"><i style="left:71%;width:14%"></i></div></div></div>
+      <div class="ph"><div><h3>5 · Breadth (optional)</h3><div class="wk">weeks 13–14+</div></div><div><p>Edits on the informal side; a first-order fragment certified by solvers; code specifications (Dafny, Verus); the real-world check on agent-written formalizations.</p><div class="bar"><i style="left:85%;width:15%"></i></div></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="band zone" id="resources">
+  <div class="wrap">
+    <h2>Resources needed</h2>
+    <h3>Formal languages</h3>
+    <div class="scroll"><table class="stack">
+      <thead><tr><th>Language</th><th>Role</th><th>Parallel data with Lean</th><th>Tools for certificates</th></tr></thead>
+      <tbody>
+        <tr><td>Isabelle/HOL</td><td>Second training language; different logic from Lean</td><td>miniF2F (488); Wu et al. 2022 (260 human formalizations); ITPEval; KELPS</td><td>Sledgehammer, Nitpick, Quickcheck; Python client <code>isabelle-client</code></td></tr>
+        <tr><td>Rocq</td><td>Held-out test language</td><td>miniF2F-rocq (478 of 488); ITPEval; KELPS</td><td>lia, nia, ring, CoqHammer; Pétanque for machine access</td></tr>
+        <tr><td>HOL Light, Metamath</td><td>Optional further held-out languages</td><td>miniF2F</td><td>Little automation; harder</td></tr>
+        <tr><td>SMT-LIB / TPTP</td><td>Controlled first-order setting</td><td>Generated</td><td>Z3, cvc5, Vampire: equivalence nearly free</td></tr>
+        <tr><td>Dafny / Verus</td><td>Code-specification use case</td><td>Verina, CLEVER</td><td>Dafny verifier</td></tr>
+      </tbody>
+    </table></div>
+    <div class="grid2">
+      <div class="panel"><h3>Datasets</h3><p><b>miniF2F</b> is the backbone: the same 488 problems in Lean, Isabelle, Rocq, HOL Light and Metamath. <b>ITPEval</b> adds aligned theorems across four provers (the paper and the dataset card report different sizes). <b>KELPS</b> adds 60,000 rule-generated parallel pairs. <b>MMA</b> has 332,000 Isabelle and Lean pairs, not parallel, for single-language training.</p><p class="note">Labels need no cross-language check: each language certifies its own edits. Parallel data is needed only for the agreement test and matched comparisons.</p></div>
+      <div class="panel"><h3>Encoder models</h3><p>The FormalIn2 encoders are Lean specialists. Candidates that read several languages: <b>Llemma</b> (pretrained on Lean, Isabelle and Rocq code), the <b>MMA-fine-tuned</b> models, <b>Qwen3</b> (cached), DeepSeek-Math; Goedel as the Lean-specialist reference. This also settles FormalIn2's open question of whether a specialist is needed.</p></div>
+      <div class="panel"><h3>Compute and tooling</h3><p>Isabelle 2025 with a built HOL heap (about 1 GB, an hour to build); Rocq and MathComp via opam. Activations: under an hour of one H200 per encoder and language. Agentic proof search: about $200–400 per extra language, judging from the pilot's $90 for 4,700 goals. None of these provers is installed on the machine yet.</p></div>
+      <div class="panel"><h3>People</h3><p>One Isabelle-literate and one Rocq-literate reviewer to check the ported taxonomy and spot-check certificates. This doubles as FormalIn2's next step of expert review.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="experiments">
+  <div class="wrap">
+    <h2>Experiments</h2>
+    <div class="scroll"><table class="stack">
+      <thead><tr><th>Experiment</th><th>Train</th><th>Test</th><th>Measure</th></tr></thead>
+      <tbody>
+        <tr><td>E1 · In-language</td><td>Each language</td><td>Its held-out problems</td><td>AUROC per kind of unfaithfulness</td></tr>
+        <tr><td>E2 · Transfer</td><td>Lean</td><td>Isabelle, Rocq</td><td>AUROC and the drop from E1</td></tr>
+        <tr><td>E3 · Language-blind</td><td>Lean + Isabelle, adversarial probe first</td><td>Rocq, never seen</td><td>AUROC against E1 on Rocq; language-ID AUROC from a fresh classifier; trade-off curve over λ</td></tr>
+        <tr><td>E4 · Parallel agreement</td><td>Any</td><td>Parallel test pairs</td><td>Score correlation; share of matching decisions</td></tr>
+        <tr><td>E5 · Not just truth</td><td>Any</td><td>Still-true edits; pair vs formal alone</td><td>AUROC and the gap</td></tr>
+        <tr><td>E6 · Causal</td><td>–</td><td>Patched and steered runs</td><td>Change in the model's own faithfulness answer</td></tr>
+        <tr><td>Baselines</td><td>–</td><td>Same rows</td><td>Size-matched judges; ModernBERT and TF-IDF per language; formal-alone probe; surface features</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+</section>
+
+<section class="band zone" id="literature">
+  <div class="wrap">
+    <h2>Literature</h2>
+    <div class="grid2">
+      <div class="panel"><h3>Autoformalization across languages</h3><p>Isabelle autoformalization with LLMs (Wu et al., 2022); miniF2F across four provers; MMA, where training on Isabelle and Lean together helps both (NeurIPS 2024); KELPS; miniF2F in Rocq; Babel-formal and ITPEval on translation between provers. All behavioural: none looks inside the model.</p></div>
+      <div class="panel"><h3>Faithfulness checking</h3><p>FormalAlign (ICLR 2025) scores informal–formal alignment with a contrastive model trained per language. ITPEval notes that type-checking overestimates semantic fidelity, as the pilot found.</p></div>
+      <div class="panel"><h3>Shared and logical representations</h3><p>Language-agnostic concepts across natural languages (ACL 2025); a reasoning subspace shared by English, maths notation and Python, with patching weaker into code (2026); a shared logical subspace between natural-language and symbolic reasoning (ACL 2026); low-rank logical subspaces whose removal breaks inference (2026); truth directions and their limits; the Platonic representation hypothesis.</p></div>
+      <div class="panel"><h3>Invariance methods</h3><p>Domain-adversarial training with gradient reversal (Ganin et al., 2016), the basis of the adversarial probe; LEACE and INLP for linear erasure; invariant risk minimization. A 2026 paper warns that erasing a readable attribute does not stop the model using it, hence the causal tests.</p></div>
+    </div>
+    <p><b>Novelty.</b> No published work found probes formalization faithfulness across proof assistants or uses language invariance to isolate a logical signal. The neighbouring work on shared and logical subspaces is from 2026, so the area is active and competition within a year is plausible.</p>
+  </div>
+</section>
+
+<section class="band" id="assessment">
+  <div class="wrap">
+    <h2>Assessment</h2>
+    <div class="grid2">
+      <div class="panel">
+        <h3>Chances, in my judgement</h3>
+        <div class="odds">
+          <div class="odd"><span class="lab">Clearly above-chance Lean→Isabelle transfer (phase 0)</span><span class="val">~70%</span><div class="track"><i style="width:70%"></i></div></div>
+          <div class="odd"><span class="lab">Language-blind probes beat unconstrained ones on Rocq</span><span class="val">35–45%</span><div class="track"><i style="width:40%"></i></div></div>
+          <div class="odd"><span class="lab">A causal, language-invariant direction that is not just truth</span><span class="val">~20%</span><div class="track"><i style="width:20%"></i></div></div>
+        </div>
+        <p class="note">The expected outcome is a solid paper on transfer and its limits, with a chance at a striking one. A negative result is publishable if the five tests are run carefully.</p>
+      </div>
+      <div class="panel">
+        <h3>Strengths</h3>
+        <p>The question is sharp and every part can fail on a test fixed in advance. Labels need neither people nor cross-language checks. The pilot already supplies the hardest parts: perturbation design, certificates, protocol and controls. Isabelle's automation should make certificates easier than in Lean.</p>
+      </div>
+    </div>
+    <h3>Risks</h3>
+    <div>
+      <div class="risk"><span class="lvl h">High</span><p><b>No encoder reads both languages well.</b> The Lean specialists may not read Isabelle; general models may read neither well enough. Phase 0 tests this in a week.</p></div>
+      <div class="risk"><span class="lvl h">High</span><p><b>The shared direction is just truth.</b> The pilot's formal-only probe is already strong. The still-true class and the pair-versus-formal test address it; "a cross-language truth direction for formal statements" is still a reportable finding.</p></div>
+      <div class="risk"><span class="lvl m">Medium</span><p><b>An adversary can be fooled without the language being removed.</b> Checked with a fresh classifier after training and with the causal tests.</p></div>
+      <div class="risk"><span class="lvl m">Medium</span><p><b>Little parallel data.</b> miniF2F has 488 problems. Since labels are per language, single-language corpora carry the training.</p></div>
+      <div class="risk"><span class="lvl m">Medium</span><p><b>Edit types that do not mean the same thing across logics</b> (coercions, natural-number subtraction). A mapping table and expert review.</p></div>
+      <div class="risk"><span class="lvl m">Medium</span><p><b>Competes with writing up FormalIn and FormalIn2.</b> Recommendation: run phase 0 only after the FormalIn paper is drafted.</p></div>
+    </div>
+    <p>Target venue if positive: NeurIPS or ICLR main. If mixed: ACL or EMNLP, or a MATH-AI / AI-for-Math workshop.</p>
+  </div>
+</section>
+
+<section class="band zone" id="sources">
+  <div class="wrap">
+    <h2>Sources</h2>
+    <ul class="src">
+      <li><a href="https://arxiv.org/pdf/2205.12615">Wu et al., Autoformalization with Large Language Models</a></li>
+      <li><a href="https://arxiv.org/pdf/2109.00110">Zheng et al., miniF2F: a cross-system benchmark</a></li>
+      <li><a href="https://arxiv.org/pdf/2311.03755">Jiang, Li and Jamnik, Multilingual Mathematical Autoformalization (MMA)</a></li>
+      <li><a href="https://arxiv.org/pdf/2507.08665">KELPS: verified multi-language autoformalization</a></li>
+      <li><a href="https://arxiv.org/pdf/2607.19407">ITPEval: formal translation across interactive theorem provers</a></li>
+      <li><a href="https://neurips.cc/virtual/2025/131109">Babel-formal: proof translation between Lean and Rocq</a></li>
+      <li><a href="https://arxiv.org/html/2503.04763v2">miniF2F in Rocq</a></li>
+      <li><a href="https://arxiv.org/pdf/2310.10631">Llemma: an open language model for mathematics</a></li>
+      <li><a href="https://arxiv.org/pdf/2410.10135">FormalAlign: alignment evaluation for autoformalization</a></li>
+      <li><a href="https://pypi.org/project/isabelle-client/">isabelle-client (Python)</a></li>
+      <li><a href="https://arxiv.org/pdf/2411.08745">Separating Tongue from Thought</a></li>
+      <li><a href="https://arxiv.org/pdf/2605.09496">Beyond Language: Format-Agnostic Reasoning Subspaces</a></li>
+      <li><a href="https://arxiv.org/pdf/2604.19716">Discovering a Shared Logical Subspace</a></li>
+      <li><a href="https://arxiv.org/pdf/2609.32907">Logical subspace in LLMs</a></li>
+      <li><a href="https://arxiv.org/pdf/2604.03754">Testing the Limits of Truth Directions</a></li>
+      <li><a href="https://arxiv.org/html/2306.03819v4">LEACE: perfect linear concept erasure</a></li>
+      <li><a href="https://aclanthology.org/2026.aacl-short.21.pdf">Erasure is not benefit (AACL 2026)</a></li>
+      <li>Ganin et al., Domain-Adversarial Training of Neural Networks (JMLR 2016); Arjovsky et al., Invariant Risk Minimization (2019); Ravfogel et al., INLP (2020); Marks and Tegmark, The Geometry of Truth (2023); Huh et al., The Platonic Representation Hypothesis (2024)</li>
+    </ul>
+    <p class="note">Several 2026 sources were read only as abstracts or listings and should be checked in full before citing. Full plan: <code>ambitious_plan_main_goal_and_assessment.md</code> in the LeanSteer repository.</p>
+  </div>
+</section>
+
+</body>
+</html>
