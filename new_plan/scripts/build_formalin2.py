@@ -346,7 +346,7 @@ def main():
   <div class="eyebrow">FormalIn2 · Lean-side perturbations · pilot · {stamp}</div>
   <h1>FormalIn2</h1>
   <p>A second route to the question FormalIn asks. Settings and results that would go in the main text; the full record, including what went wrong, is in {logs_link}.</p>
-  <div class="note"><strong>Provisional.</strong> These are pilot numbers on {st['originals_faithful']} source problems. Much of the signal is the model recognising that the perturbed Lean statement is false or odd in itself: a probe that never sees the informal statement gets most of the way. The comparison that matters is still being built.</div>
+  <div class="note"><strong>Scope.</strong> Pilot scale: {st['originals_faithful']} source problems from two datasets, and a taxonomy chosen by Claude that has not yet been checked by Lean experts. The probe beats a probe that reads the Lean statement alone by 0.04–0.13 AUROC, and beats size-matched judges, but the Lean statement alone still carries much of the signal (0.84–0.91).</div>
 </header>
 
 <section>

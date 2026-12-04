@@ -193,3 +193,99 @@ def extract_heads_lean_only(cfg: dict, models: Optional[List[str]] = None, devic
         except Exception:
             pass
     return out
+
+
+# ---------------------------------------------------------------------------------------------- read positions
+ORDERS = {"A": "Natural language statement:\n{nl}\n\nLean formalisation:\n{lean}",          # the template used so far
+          "B": "Lean formalisation:\n{lean}\n\nNatural language statement:\n{nl}"}          # reversed
+# position name -> (order, anchor).  Causal masking decides what each position can have seen:
+#   A_nl_last    last informal token, informal first: has not seen the Lean (leak check, should be at chance)
+#   A_lean_last  last Lean token, after the informal statement
+#   A_final      final input token (stored as final.npy / heads_final.npy by ``extract``)
+#   A_lean_mean  mean over Lean tokens (stored as lean_mean.npy / heads_lean_mean.npy)
+#   B_lean_last  last Lean token, Lean first: has seen only the Lean statement (in-context "Lean alone")
+#   B_nl_mean    mean over the informal tokens, after the Lean
+#   B_nl_last    last informal token, after the Lean
+#   B_final      final input token, Lean first
+POSITIONS = {"A_nl_last": ("A", "nl_last"), "A_lean_last": ("A", "lean_last"), "A_final": ("A", "final"), "A_lean_mean": ("A", "lean_mean"),
+             "B_lean_last": ("B", "lean_last"), "B_nl_mean": ("B", "nl_mean"), "B_nl_last": ("B", "nl_last"), "B_final": ("B", "final")}
+NEW_POSITIONS = ["A_nl_last", "A_lean_last", "B_lean_last", "B_nl_mean", "B_nl_last", "B_final"]
+
+
+def position_files(d: Path, name: str):
+    """(residual file, head file) for a position name."""
+    legacy = {"A_final": ("final.npy", "heads_final.npy"), "A_lean_mean": ("lean_mean.npy", "heads_lean_mean.npy")}
+    return tuple(d / f for f in legacy.get(name, (f"pos_{name}.npy", f"pos_heads_{name}.npy")))
+
+
+def extract_positions(cfg: dict, models: Optional[List[str]] = None, device: Optional[str] = None, limit: Optional[int] = None) -> dict:
+    """Residual stream (every layer) and attention-head outputs (every block) at the new read positions, for both
+    prompt orders.  Same rows and row order as ``extract``."""
+    import time
+    from leansteer.experiment import load_config
+    from leansteer.run.collect import get_backend
+    R = root(cfg)
+    rows = [r for r in rj(R / "dataset.jsonl") if r["elaboration_status"] == "success"]
+    lcfg = load_config(str(Path(__file__).resolve().parents[2] / cfg["validation"]["prover"]["leansteer_config"])); lcfg["dtype"] = cfg["model"]["dtype"]
+    if device:
+        lcfg["device"] = device
+    out = {}
+    for model in models or [cfg["model"]["primary"]] + list(cfg["model"].get("also", [])):
+        d = R / "activations" / model
+        idx = json.loads((d / "index.json").read_text())
+        assert idx["keys"] == [row_key(r) for r in rows], "run extract first: activations and dataset are out of step"
+        ip = d / "positions_index.json"
+        N = len(rows) if not limit else min(limit, len(rows))
+        if ip.exists() and json.loads(ip.read_text()).get("n") == N:
+            out[model] = {"cached": True}; continue
+        t0 = time.time()
+        be = get_backend(lcfg, model); be.capture_layers = list(range(be.n_layers + 1))
+        n_heads, dh = be.head_layout(); L = be.n_layers
+        chat = lambda text: be.tok.apply_chat_template([{"role": "user", "content": text}], tokenize=False, add_generation_prompt=True)
+        mm = {}
+        for name in NEW_POSITIONS:
+            fr, fh = position_files(d, name)
+            mm[(name, "resid")] = np.lib.format.open_memmap(fr, mode="w+", dtype=np.float16, shape=(N, L + 1, be.hidden_size))
+            mm[(name, "heads")] = np.lib.format.open_memmap(fh, mode="w+", dtype=np.float16, shape=(N, L, n_heads * dh))
+        spans_log = []
+        for order in ("A", "B"):
+            names = [n for n in NEW_POSITIONS if POSITIONS[n][0] == order]
+            texts = [chat(ORDERS[order].format(nl=r["natural_language"], lean=lean_text(r))) for r in rows[:N]]
+            lens = [len(be.encode(t)) for t in texts]
+            sord = np.argsort(-np.asarray(lens), kind="stable"); bs = int(cfg["model"]["batch_size"])
+            for i0 in range(0, N, bs):
+                b = sord[i0:i0 + bs]; W = {n: [] for n in names}
+                for i in b:
+                    r = rows[i]; n = lens[i]
+                    nl_idx, _ = be.step_span(texts[i], r["natural_language"].strip())
+                    le_idx, _ = be.step_span(texts[i], lean_text(r).strip())
+                    nl_idx = nl_idx or [n - 1]; le_idx = le_idx or [n - 1]
+                    for nm in names:
+                        w = np.zeros(n, dtype=np.float32); a = POSITIONS[nm][1]
+                        if a == "nl_last":
+                            w[nl_idx[-1]] = 1.0
+                        elif a == "lean_last":
+                            w[le_idx[-1]] = 1.0
+                        elif a == "nl_mean":
+                            w[nl_idx] = 1.0 / len(nl_idx)
+                        elif a == "final":
+                            w[n - 1] = 1.0
+                        W[nm].append(w)
+                    if i0 == 0 and len(spans_log) < 4:
+                        spans_log.append({"order": order, "n": n, "nl": [nl_idx[0], nl_idx[-1]], "lean": [le_idx[0], le_idx[-1]]})
+                fo = be.capture([texts[i] for i in b], W)
+                fh = be.capture([texts[i] for i in b], W, component="heads")
+                for j, i in enumerate(b):
+                    for nm in names:
+                        mm[(nm, "resid")][i] = fo.anchors[nm][j]; mm[(nm, "heads")][i] = fh.anchors[nm][j]
+                if (i0 // bs) % 40 == 0:
+                    log.info("[%s] positions order %s %d/%d (%.0fs)", model, order, i0, N, time.time() - t0)
+        for a in mm.values():
+            a.flush()
+        ip.write_text(json.dumps({"n": N, "positions": list(POSITIONS), "orders": ORDERS, "n_blocks": L, "n_heads": n_heads, "head_dim": dh,
+                                  "device": str(be.device), "seconds": round(time.time() - t0), "span_examples": spans_log}))
+        out[model] = {"rows": N, "seconds": round(time.time() - t0)}
+        del be
+        import gc
+        gc.collect()
+    return out

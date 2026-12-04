@@ -7,7 +7,7 @@ import logging
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("stage", choices=["prepare", "generate", "elaborate", "certify-cheap", "certify-components", "prover-export", "prover-import", "finalize", "stats",
-                                      "extract", "probe", "report", "agentic", "extract-heads", "sweep", "extract-heads-lean-only", "lean-only-control", "judge", "judge-eval", "extras-scores", "reporting", "control-b", "seeds"])
+                                      "extract", "probe", "report", "agentic", "extract-heads", "sweep", "extract-heads-lean-only", "lean-only-control", "judge", "judge-eval", "extras-scores", "reporting", "control-b", "seeds", "extract-positions", "position-sweep"])
     ap.add_argument("--mode", default="direct")
     ap.add_argument("--tags", nargs="*")
     ap.add_argument("--device")
@@ -19,7 +19,14 @@ def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     from flp import build
     cfg = build.load_cfg(a.config)
-    if a.stage in ("extras-scores", "reporting", "control-b", "seeds"):
+    if a.stage in ("extract-positions", "position-sweep"):
+        if a.stage == "extract-positions":
+            from flp import activations
+            out = activations.extract_positions(cfg, a.models, a.device, a.limit)
+        else:
+            from flp import positions
+            out = positions.run(cfg, a.models)
+    elif a.stage in ("extras-scores", "reporting", "control-b", "seeds"):
         from flp import extras
         out = {"extras-scores": lambda: extras.scores(cfg, a.models), "reporting": lambda: extras.reporting(cfg), "control-b": lambda: extras.control_b(cfg), "seeds": lambda: extras.seeds(cfg, models=a.models)}[a.stage]()
     elif a.stage in ("judge", "judge-eval"):
