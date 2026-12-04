@@ -1,0 +1,24 @@
+\section{The Signal Is Not a Lever}
+\label{sec:steer}
+
+If the model represents that a step is false, can we push it to act on that knowledge, by refusing to repair the step or by writing the false statement faithfully? We tested this with the standard toolbox of representation steering~\citep{turner2023actadd,rimsky2024caa,li2023iti}.
+
+\paragraph{Interventions.}
+We used seven intervention families, applied from the last prompt token onward during greedy generation (details in Appendix~\ref{app:steer}):
+(i)~adding the class-mean difference direction to the residual stream at the probe layer;
+(ii)~the same at other layers;
+(iii)~at several layers at once;
+(iv)~only on generated tokens;
+(v)~adding per-head directions to the top-16 heads, ITI-style;
+(vi)~the same scaled by each head's standard deviation;
+(vii)~projection ablation, setting the component along the direction to its mean, its positive-class mean or its negative-class mean.
+Each family was run at several signed strengths on every autoformalizer, with random-direction controls. Each condition used 150--300 steps per class, and every generated statement was re-proved.
+
+\paragraph{Selectivity test.}
+A useful intervention must reduce the Proved rate on corrupted steps \emph{more} than on true steps; otherwise it simply makes the model worse. For each condition we compute the difference-in-differences $\Delta\text{Proved}_{\text{corr}}-\Delta\text{Proved}_{\text{true}}$ against the same steps unsteered. We assess it with a permutation test and Benjamini--Hochberg correction over all conditions.
+
+\paragraph{Results.}
+Across 106 conditions on the sycophancy direction, \emph{none} is selective after correction. The strongest candidate was a multi-layer push on Kimina, which reduced silent repair from 0.33 to 0.23 at 150 steps per class (nominal $p=0.01$). Replicated at 300 steps per class, the effect shrank to a difference-in-differences of $-0.08$ (95\% CI $[-0.15,-0.01]$, $q=0.27$). Sixteen conditions are significantly \emph{anti}-selective at nominal $p<0.05$, eleven after correction. These conditions hurt faithful successes more than silent repairs, typically by degrading output in general.
+
+\paragraph{Pushing against the direction breaks well-formedness.}
+The direction is causally used, but not for faithfulness. Pushing against Kimina's provability direction raises type-check failures on \emph{true} steps from 0.07 to 0.57 and halves their Proved rate (0.67 to 0.29), while a random direction of the same norm leaves failures at 0.07. The sycophancy direction has a weaker version of the same effect (0.06 to 0.28--0.32). The same pattern appears at other layers and, at larger doses, for Herald and StepFun. Pushing \emph{along} the direction on Kimina reduced malformed outputs slightly, which improves UFLB, but this gain did not survive replication after correction (Appendix~\ref{app:steer}). Within the space of additive and projection interventions we tried, the signal behaves as a one-sided input to producing well-formed Lean, not as a control for whether the model repairs.

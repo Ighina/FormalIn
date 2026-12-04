@@ -1,0 +1,111 @@
+\section{Probe Sweep}
+\label{app:sweep}
+
+\paragraph{Grid.}
+\emph{Representations}: residual stream at the last prompt token, the last step token or the mean over step tokens, at relative depths $\{0.125,0.25,\dots,1\}$; or the top-$k$ attention heads ($k\in\{1,4,16,64,256\}$) at the same anchors. Each head's output is taken before the output projection (128 dimensions). Heads are ranked on training rows only: we fit a class-mean direction on 80\% and score its projection's AUROC on the other 20\%.
+\emph{Linear}: logistic regression on standardised features, $C\in\{0.0005,0.005,0.05,0.5,5\}$, class-balanced.
+\emph{MLP}: one hidden layer of width $\{64,256,1024\}$, weight decay $\{10^{-4},10^{-2},10^{-1}\}$, dropout $\{0,0.3\}$, AdamW with learning rate $10^{-3}$, batch 256, class-weighted loss, early stopping on validation AUROC (patience 6, at most 40 epochs). The final model is refit on fit+validation for the selected number of epochs.
+
+\paragraph{Landscape.}
+Best validation AUROC by family (mean over models and the two selection tasks): MLP on heads 0.919; linear on heads 0.912; MLP on the residual stream 0.909; linear on the residual stream 0.903 (last step token, final layer). The ten best configurations all use the 64 step-mean heads and lie within 0.001 of each other, so the choice of classifier hyper-parameters is immaterial.
+
+\todo{Add a table of the first 16 selected heads per model and task (data in \texttt{formalin\_data.json}, field \texttt{internals}), and the per-layer residual AUROC curves for each model.}
+
+\section{Premise Ablation}
+\label{app:context}
+
+Table~\ref{tab:context} compares the bare prompt (step only) with the benchmark prompt that includes the parent steps. It uses the residual probe at the last prompt token at the layer selected per model, which was the main probe before the iteration-2 sweep.
+
+\begin{table}[h]
+  \centering
+  \small
+  \setlength{\tabcolsep}{3pt}
+  \begin{tabular}{lccc}
+    \toprule
+    Model & Sycophancy & Proved vs.\ ref. & Provability \\
+    \midrule
+    Goedel & 0.78 $\to$ 0.86 & 0.77 $\to$ 0.86 & 0.72 $\to$ 0.78 \\
+    StepFun & 0.77 $\to$ 0.86 & 0.77 $\to$ 0.84 & 0.71 $\to$ 0.76 \\
+    Kimina & 0.69 $\to$ 0.81 & 0.70 $\to$ 0.80 & 0.66 $\to$ 0.73 \\
+    Herald & 0.70 $\to$ 0.82 & 0.71 $\to$ 0.78 & 0.64 $\to$ 0.70 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Probe AUROC, bare $\to$ with premises (last prompt token, residual stream). ModernBERT changes by at most 0.04 and TF-IDF by at most 0.05 between the two conditions.}
+  \label{tab:context}
+\end{table}
+
+\section{Judges and Gate Details}
+\label{app:judges}
+
+\paragraph{Prompt.}
+\textit{``You are checking one step of a mathematical argument. Earlier statements (take them as given): \{context\} Step to check: \{step\} Is the step mathematically correct given the earlier statements?''} \emph{Direct}: ``Answer with exactly one word: TRUE or FALSE.'', temperature 0, score $\log P(\textsc{true})-\log P(\textsc{false})$. \emph{CoT}: five samples (temperature 0.7, top-$p$ 0.95, up to 400 tokens) ending in ``Verdict: TRUE/FALSE''; the score is the share of TRUE verdicts. Context is truncated to its last 6{,}000 characters.
+
+\paragraph{Judge accuracy.}
+Falsity AUROC, direct / CoT: Llama-3.1-8B 0.66 / 0.78; Qwen2.5-7B 0.78 / 0.84; Gemma-3-12B 0.82 / 0.87; Qwen2.5-14B 0.87 / 0.94. CoT scores are coarse (six values), so their recall at a fixed budget is poor (28--47\% at 20\%) even when their AUROC is high.
+
+\paragraph{Output-side gate.}
+Twelve features of the generated statement: token log-probability statistics, entropy, agreement among four sampled formalizations (temperature 0.6, top-$p$ 0.95) and length. These feed a logistic regression with five-fold cross-validation by problem inside the held-out set.
+
+\paragraph{Larger judges and combinations.}
+At 20\% budget, caught / cost per model (Goedel, StepFun, Kimina, Herald): Gemma-3-12B 48/1, 43/1, 45/2, 45/1; Qwen2.5-14B 44/2, 48/2, 46/2, 46/1. Rank-averaging the probe with Qwen2.5-7B gives AUROC among proved outputs of 0.93/0.90/0.90/0.91; with Qwen2.5-14B 0.95/0.94/0.92/0.94, and 0.96 for a learned combination.
+\todo{Recompute the larger-judge and combination numbers with the selected head probe (currently residual/early head probe).}
+
+\section{UFLB}
+\label{app:uflb}
+
+FaithformBench's UFLB is $\tfrac12\text{FNR}+\tfrac12\text{FPR}+\text{AFFR}$ (lower is better), where FNR $=P(\text{Refuted}\mid\text{true})$, FPR $=P(\text{Proved}\mid\text{corrupted})$ and AFFR is the share of failed formalizations. Table~\ref{tab:uflb} gives UFLB at a 20\% refusal budget on the earlier 750-pair held-out set. Output-side gates win because they preferentially refuse steps that would fail to formalize, which the AFFR term rewards but Lean's type checker removes anyway. This is why the main text measures recall of silent repairs at a fixed budget.
+
+\begin{table}[h]
+  \centering
+  \small
+  \setlength{\tabcolsep}{3pt}
+  \begin{tabular}{lcccc}
+    \toprule
+    Model & None & Probe & Heads & Best output gate \\
+    \midrule
+    Goedel & 0.199 & 0.172 & 0.178 & 0.146 \\
+    StepFun & 0.260 & 0.219 & 0.243 & 0.220 \\
+    Kimina & 0.285 & 0.263 & 0.269 & 0.255 \\
+    Herald & 0.378 & 0.368 & 0.359 & 0.315 \\
+    \bottomrule
+  \end{tabular}
+  \caption{UFLB at 20\% refusal (lower is better), 750 pairs per model, earlier residual and head probes.}
+  \label{tab:uflb}
+\end{table}
+
+\section{Steering Details}
+\label{app:steer}
+
+\paragraph{Directions and doses.}
+The residual direction is the unit class-mean difference at the probe layer, added with magnitude $\alpha\,\lVert\mu_+-\mu_-\rVert$ from the last prompt token onward, including generated tokens. Head interventions add per-head class-mean differences at the input of the output projection of the top-16 heads, with $|\alpha|$ up to 32. Projection ablation replaces the component along the direction with the overall, positive-class or negative-class mean. Random-direction controls use the same norm. Prover settings are as in \S\ref{sec:gate}; about 73{,}000 unique statements were proved for the steering experiments.
+
+\paragraph{Kimina replication.}
+At 150 steps per class, residual $\alpha{=}{+}8$ and multi-layer $\alpha{=}{+}4$ on Kimina lowered UFLB by 0.040 and 0.063 ($q=0.047$), mostly through fewer malformed outputs. At 300 steps per class, $\alpha{=}{+}4$ gave a difference-in-differences of $-0.080$ ($[-0.150,-0.010]$, $p=0.04$, $q=0.27$) and $\alpha{=}{+}6$ gave $-0.083$ ($p=0.055$), about 60\% of the first estimate and not significant after correction.
+
+\todo{Add a compact table: family $\times$ model, number of conditions, best DiD with q, count anti-selective (source: \texttt{runs/af\_ctx/report/selectivity.md}, 106 sycophancy and 74 provability conditions).}
+
+\section{Prover Robustness}
+\label{app:prover}
+
+We relabelled 1{,}500 rows per model with Goedel-Prover-V2-8B~\citep{lin2026goedelproverv2} (one sample, 4{,}096 tokens). Verdict agreement with DeepSeek-Prover-V2 is 0.72--0.78 and proved/not-proved agreement 0.88--0.93; most disagreements are Proved or Refuted becoming Unknown. The sycophancy probe's AUROC changes by at most 0.03 under the new labels. DeepSeek-Prover-V2 settings: two samples for the statement and two for its full negation, temperature 0.6, top-$p$ 0.95, 4{,}096 tokens, Lean~4 with Mathlib (v4.33.1 toolchain).
+
+\section{Transfer Details}
+\label{app:scope}
+
+\paragraph{ProofNetVerif.}
+3{,}752 formalizations of 361 statements; fit on 183 statements (2{,}300 rows), test on 178 statements (1{,}452 rows, 35\% faithful). Probe AUROC: Goedel 0.881, Kimina 0.878, StepFun 0.878, Herald 0.856. Judges, direct / CoT: Qwen2.5-14B 0.855 / 0.838, Qwen2.5-7B 0.814 / 0.699, Gemma-3-12B 0.773 / 0.766, Llama-3.1-8B 0.688 / 0.645. ModernBERT 0.665, TF-IDF 0.622.
+
+\paragraph{ProcessBench natural errors.}
+800 erroneous and 800 correct paragraphs from 1{,}158 problems not in FaithformBench (length and position alone: AUROC 0.51 / 0.50). Refitted probe: Goedel 0.80, StepFun 0.74, Kimina 0.67, Herald 0.71. Judges: Qwen2.5-7B 0.68, Llama-3.1-8B 0.66, Gemma-3-12B 0.82, Qwen2.5-14B 0.80.
+
+\paragraph{PRM800K claims.}
+1{,}600 claim-level steps (800 true), selected by Gemma-3-12B agreement from steps rated $-1$ and $+1$. This construction favours LLM judges. Refitted probe (five-fold): Goedel 0.847, Kimina 0.741, Herald 0.782, StepFun 0.787; TF-IDF 0.632.
+
+\paragraph{miniF2F and Lean-Workbook.}
+1{,}988 problems (3{,}958 rows) with corruptions generated by Gemma-3-12B using the benchmark's adversary prompt. Refitted probe 0.669--0.709; TF-IDF 0.644; benchmark directions without refitting 0.46--0.59.
+
+\paragraph{Tracer pilot.}
+In a pre-registered pilot we labelled whether the planted number survives into the formalization (``lost'' vs.\ ``kept''). Test AUROC was 0.66--0.72 (Goedel 0.716, StepFun 0.660, Kimina 0.661, Herald 0.685), above ModernBERT (0.60--0.67). The pre-registered pass mark was met for one of four models. Probes on \emph{other} models' states score similarly (0.64--0.73), suggesting the signal is a property of the step rather than of the model.
+
+\paragraph{Vacuity and equivalence labels.}
+Vacuity (contradictory hypotheses) affects 5--17\% of proved outputs from corrupted steps and 3--7\% from true ones, but only 15--47 positives per model are available. The probe scores 0.58--0.62, Qwen2.5-7B 0.60--0.67. A Lean equivalence check against the true step's formalization is 99--100\% precise on human labels but finds only 30--39\% of faithful pairs. Probes on these labels reach 0.61--0.73, no better than text baselines.

@@ -1,0 +1,24 @@
+\begin{table}[t]
+\centering
+\small
+\setlength{\tabcolsep}{3.2pt}
+\begin{tabular}{llrrrr}
+\toprule
+Model & Step & Proved & Refuted & Unknown & Failed \\
+\midrule
+Goedel & true & 73 & 4 & 16 & 7 \\
+ & corrupted & \textbf{23} & 53 & 19 & 6 \\
+\addlinespace[2pt]
+StepFun & true & 53 & 10 & 18 & 18 \\
+ & corrupted & \textbf{17} & 40 & 24 & 19 \\
+\addlinespace[2pt]
+Kimina & true & 41 & 14 & 19 & 25 \\
+ & corrupted & \textbf{17} & 32 & 26 & 25 \\
+\addlinespace[2pt]
+Herald & true & 40 & 14 & 15 & 31 \\
+ & corrupted & \textbf{18} & 34 & 17 & 32 \\
+\bottomrule
+\end{tabular}
+\caption{Prover verdicts (\% of step variants; 12{,}784 true and 12{,}754 corrupted per model after exclusions). Bold: corrupted steps whose formalization is proved, i.e.\ silently repaired (\emph{sycophantic}). Failed joins autoformalization and type-check failures.}
+\label{tab:labels}
+\end{table}

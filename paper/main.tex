@@ -1,0 +1,69 @@
+% FormalIn paper -- ACL Rolling Review long paper.
+% Built from the official ACL style files (github.com/acl-org/acl-style-files, June 2026).
+% Overleaf: set the main document to main.tex, compiler pdfLaTeX (default).
+
+\documentclass[11pt]{article}
+
+% Remove "review" for the camera-ready version; "preprint" gives a non-anonymous version with page numbers.
+\usepackage[review]{acl}
+
+% Standard package includes (from the template)
+\usepackage{times}
+\usepackage{latexsym}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{microtype}
+\usepackage{inconsolata}
+\usepackage{graphicx}
+
+% Additional packages
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{subcaption}
+\setlist{nosep,leftmargin=*}
+
+\graphicspath{{figures/}}
+
+% Drafting helpers: set \drafttrue -> \draftfalse to hide all notes before submission.
+\newif\ifdraft \drafttrue
+\ifdraft
+  \newcommand{\todo}[1]{{\color{red}\textbf{[TODO:} #1\textbf{]}}}
+  \newcommand{\note}[1]{{\color{blue}\textbf{[Note:} #1\textbf{]}}}
+\else
+  \newcommand{\todo}[1]{}
+  \newcommand{\note}[1]{}
+\fi
+
+% Notation
+\newcommand{\syc}{\textsc{syc}}
+\newcommand{\Rat}[1]{R@#1}
+
+\title{Knowing Better: Autoformalizers Encode That a Step Is False\\Before They Silently Repair It}
+
+% Author information is hidden in review mode.
+\author{Anonymous ACL submission}
+
+\begin{document}
+\maketitle
+
+\input{sections/00_abstract}
+\input{sections/01_introduction}
+\input{sections/02_related}
+\input{sections/03_setting}
+\input{sections/04_knows}
+\input{sections/05_gate}
+\input{sections/06_not_lever}
+\input{sections/07_patching}
+\input{sections/08_scope}
+\input{sections/09_conclusion}
+\input{sections/10_limitations}
+
+\bibliography{custom}
+
+\appendix
+\input{sections/appendix}
+
+\end{document}

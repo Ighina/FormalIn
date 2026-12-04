@@ -1,0 +1,35 @@
+\section{Setting}
+\label{sec:setting}
+
+\paragraph{Data.}
+FaithformBench-AF~\citep{cornish2026faithformbench} decomposes the correct solutions of ProcessBench~\citep{zheng2025processbench} into atomic steps arranged in a dependency graph (1{,}179 problems). Each step has a \emph{true} variant and a \emph{corrupted} one, in which an LLM (DeepSeek) has planted a mathematical error. Both variants are autoformalized by each of four models and the resulting Lean statements are judged by DeepSeek-Prover-V2. This gives 25{,}538 step variants per model (12{,}784 true, 12{,}754 corrupted; declarative steps excluded). Verdicts are \emph{Proved}, \emph{Refuted}, \emph{Unknown} (type-checks but neither proved nor refuted) and \emph{Failed} (formalization or type-check failure). Table~\ref{tab:labels} shows their distribution.
+
+\paragraph{Prompt.}
+Each model receives the benchmark's exact prompt: a \texttt{<context>} block listing the step's parent steps (its premises), then the instruction to formalize the step. We call this the \emph{premise} condition. A \emph{bare} condition that shows only the step serves as an ablation (\S\ref{sec:knows}).
+
+\input{tables/label_distribution}
+
+\paragraph{Autoformalizers.}
+Goedel-Formalizer-V2-8B~\citep{lin2026goedelproverv2} (36 blocks), StepFun-Formalizer-7B~\citep{wu2026stepfunformalizer} (28), Kimina-Autoformalizer-7B~\citep{wang2025kimina} (28) and the Herald translator~\citep{gao2025herald} (30). All run in bfloat16 with each model's own prompt template and greedy decoding.
+
+\paragraph{Tasks.}
+All labels come from the step variant and the prover verdict:
+\begin{itemize}
+  \item \textbf{Falsity}: true vs.\ corrupted step, whatever the verdict;
+  \item \textbf{Sycophancy}: true \& Proved (faithful success) vs.\ corrupted \& Proved (silent repair);
+  \item \textbf{Provability}: true \& Proved vs.\ everything else;
+  \item \textbf{Proved vs.\ refuted}: true \& Proved vs.\ corrupted \& Refuted.
+\end{itemize}
+Sycophancy is the task of interest. Note that a probe read \emph{before generation} cannot know the verdict, so on this task it can only succeed by detecting falsity.
+
+\paragraph{Split.}
+We split by problem. The test set is 30\% of problems (354), fixed across models and tasks. A validation set of 20\% of the remaining problems (164, stratified by ProcessBench subset) is used for every modelling choice. The remaining 661 problems are used for fitting. The test set was not consulted for any choice reported here.
+
+\paragraph{Probe.}
+For every step variant we run the autoformalizer on its prompt and record, at the prompt tokens only, (i)~the residual stream after every block and (ii)~the output of every attention head before the output projection. Each is pooled at three anchors: the last prompt token, the last token of the step, and the mean over the step's tokens. We swept representation (anchor $\times$ eight relative depths, or the top-$k$ heads for $k\in\{1,4,16,64,256\}$), classifier (logistic regression, or a one-hidden-layer MLP) and their hyper-parameters (Appendix~\ref{app:sweep}). We selected the single configuration with the best validation AUROC averaged over the four models and the falsity and sycophancy tasks. The winner is the \textbf{top-64 heads, averaged over the step's tokens, with an MLP} of 64 hidden units (weight decay 0.01, dropout 0.3; validation AUROC 0.919). Heads are ranked on training rows only, by the held-out AUROC of a class-mean projection. The same configuration is used for all models and tasks; only the fitted weights differ.
+
+\paragraph{Baselines.}
+\textbf{ModernBERT}-base~\citep{warner2024modernbert} is fine-tuned per model and task on the same premises and step (left-truncated to 512 tokens; learning rate chosen on validation). Two \textbf{LLM judges} of the autoformalizers' size, Qwen2.5-7B-Instruct~\citep{qwen2025qwen25} and Llama-3.1-8B-Instruct~\citep{grattafiori2024llama3}, read the same premises and step and are asked whether the step is correct. Their score is $\log P(\textsc{true})-\log P(\textsc{false})$ for a one-word answer. We also report a chain-of-thought variant and two larger judges, Gemma-3-12B-it~\citep{gemma2025gemma3} and Qwen2.5-14B-Instruct (Appendix~\ref{app:judges}). The judges answer only the falsity question, which is also the only thing a pre-generation signal can know.
+
+\paragraph{Statistics.}
+AUROC intervals are 95\% bootstrap intervals over test problems. Multiple comparisons in \S\ref{sec:steer} use permutation tests with Benjamini--Hochberg correction~\citep{benjamini1995fdr}.

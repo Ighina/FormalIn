@@ -1,0 +1,38 @@
+\section{Scope: Where the Signal Transfers}
+\label{sec:scope}
+
+FaithformBench's corruptions come from one recipe, so we test how far the finding extends. Table~\ref{tab:scope} summarises; details are in Appendix~\ref{app:scope}.
+
+\begin{table}[t]
+  \centering
+  \small
+  \setlength{\tabcolsep}{3pt}
+  \begin{tabular}{lccc}
+    \toprule
+    Dataset (label) & Probe & Text & Best judge \\
+    \midrule
+    ProofNetVerif (faithful) & 0.86--0.88 & 0.67 & 0.86 \\
+    ProcessBench errors (truth) & 0.67--0.80 & 0.59 & 0.82 \\
+    PRM800K claims (truth) & 0.74--0.85 & 0.63 & -- \\
+    miniF2F + Lean-WB (truth) & 0.67--0.71 & 0.64 & -- \\
+    \midrule
+    \multicolumn{4}{l}{\emph{Benchmark-trained probe, not refitted}} \\
+    PRM800K claims (truth) & 0.58--0.68 & & \\
+    ProcessBench errors (truth) & 0.55--0.66 & & \\
+    \bottomrule
+  \end{tabular}
+  \caption{Transfer. AUROC ranges over the four autoformalizers for a probe refitted on each dataset (top) or applied unchanged (bottom). Text: ModernBERT on ProofNetVerif, TF-IDF elsewhere. Best judge: Qwen2.5-14B on ProofNetVerif, Gemma-3-12B on ProcessBench.}
+  \label{tab:scope}
+\end{table}
+
+\paragraph{Human labels.}
+ProofNetVerif~\citep{poiroux2025reliable} pairs ProofNet statements with formalizations from \emph{other} systems, labelled by humans as faithful or not (3{,}752 pairs; split by statement). Here the autoformalizer reads a statement and a candidate formalization that someone else wrote. A refitted probe on its states reaches 0.86--0.88 AUROC, against 0.67 for ModernBERT, 0.81 for the Qwen2.5-7B judge and 0.86 for Qwen2.5-14B. The internal signal is therefore not limited to the planted-error setting: it also detects unfaithfulness in other systems' formalizations.
+
+\paragraph{Natural errors and other corpora.}
+On genuine erroneous steps from ProcessBench solutions outside FaithformBench, refitted probes read truth at 0.67--0.80, against 0.59 for TF-IDF and 0.66--0.82 for judges. On PRM800K~\citep{lightman2024verify} claim-level steps they reach 0.74--0.85, against 0.63 for TF-IDF. On full miniF2F~\citep{zheng2022minif2f} and Lean-Workbook~\citep{ying2024leanworkbook} problems with planted corruptions but no premises, they reach 0.67--0.71, against 0.64.
+
+\paragraph{What does not transfer.}
+The probe trained on FaithformBench does not carry over unchanged. Applied without refitting, it reads PRM800K claims at 0.58--0.68 and ProcessBench natural errors at 0.55--0.66. As a gate on those sets it catches only 19--36\% of silent repairs at a 20\% budget, where judges match or beat it. The capability is general: every autoformalizer encodes falsity across these corpora. The fitted readout is not general and must be refitted on data from the target distribution.
+
+\paragraph{Other faithfulness labels.}
+Two further labels gave weaker results, which we report in Appendix~\ref{app:scope}. First, corrupted steps are proved from \emph{contradictory} hypotheses about twice as often as true ones (5--17\% vs.\ 3--7\% of proved outputs), but the pre-generation probe does not predict this vacuity (0.58--0.62). Second, labels from a deterministic Lean equivalence check on the models' own formalizations (99\% precise but 39\% recall) are too noisy to separate probe from text baselines (0.61--0.73).

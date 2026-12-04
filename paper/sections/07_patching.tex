@@ -1,0 +1,26 @@
+\section{Why: The Output Is Read From Elsewhere}
+\label{sec:patch}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{patching}
+  \caption{Activation patching from the true into the corrupted run, by relative depth. Left: fraction of the output difference restored when the changed tokens' residual states are patched (thick) or only the last prompt token's (thin, 0 at every layer in every model). Right: fraction of the falsity score restored by patching the last prompt token. The score is read at the probe layer, so patches above that layer cannot change it, which is why the curves fall back to zero.}
+  \label{fig:patch}
+\end{figure}
+
+Why can a signal be decodable yet useless as a lever? We use activation patching~\citep{vig2020causal,meng2022rome,zhang2024patching} to locate what drives the output.
+
+\paragraph{Design.}
+We take about 200 (true, corrupted) pairs per model whose prompts have the same token length (about three quarters of eligible pairs), so positions align. We run the corrupted prompt and overwrite residual states with those of the true prompt, one layer and one group of positions at a time. The groups are the \emph{changed} tokens, the rest of the step, the tokens after the step, and the \emph{last} prompt token, where the falsity signal is fully decodable. We also try patching only the falsity direction rather than the full state. We measure two quantities. \emph{Output}: the gap $\log P(y_{\text{true}})-\log P(y_{\text{corr}})$ between the two runs' own greedy formalizations, as the fraction of the clean-minus-corrupted gap restored. \emph{Falsity}: the probe score at the last prompt token.
+
+\paragraph{Results.}
+Figure~\ref{fig:patch} shows a clean dissociation, in all four models:
+\begin{itemize}
+  \item Restoring only the \emph{changed tokens} restores most of the output difference well into the network: 57\% (Goedel), 68\% (StepFun) and 72\% (Kimina) at layer~20, and 70\% for Herald at layer~16.
+  \item Restoring the \emph{last prompt token} restores 0\% of the output difference at every layer, in every model. So does restoring only the falsity direction, at the last token or at all later positions.
+  \item Yet restoring the last token at the layer where the probe reads it restores the falsity score fully (101--123\%).
+\end{itemize}
+The formalization is driven by the step's own token states, which carry the content to be copied into Lean. Falsity is computed from those states and the premises and becomes decodable at a position the output does not read from. This is why steering that position (\S\ref{sec:steer}) changes well-formedness but not faithfulness. The probe reads a judgement the model forms but does not act on.
+
+\paragraph{Caveat.}
+The output measure is dominated by tokens that copy the changed content. Separately for repaired and refuted pairs, changed-token patching restores similar fractions (within about 0.1 at every layer), so patching does not reveal what triggers a repair. We leave a mechanistic account of the repair decision, for example with distributed alignment search~\citep{geiger2024das}, to future work.

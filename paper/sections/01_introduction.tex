@@ -1,0 +1,22 @@
+\section{Introduction}
+\label{sec:intro}
+
+A growing family of systems checks natural-language mathematical reasoning by translating it, step by step, into a proof assistant such as Lean~\citep{moura2021lean4,mathlib2020} and handing each statement to an automated prover~\citep{wu2022autoformalization,jiang2023dsp,cornish2026faithformbench}. The appeal is that the final verdict comes from a proof checker rather than from another language model. The weak link is the translation. If the autoformalizer changes what a step says, the checker certifies a statement that nobody asserted.
+
+The most damaging form of this failure is \emph{silent repair}. Given a step that is false---for instance, an arithmetic slip planted in an otherwise correct solution---an autoformalizer frequently writes the \emph{correct} statement instead, which the prover then proves. FaithformBench~\citep{cornish2026faithformbench} calls such outputs \emph{sycophantic} and finds them in every system it tests; in the data we use, between 17\% and 23\% of corrupted steps end up formalized and proved (Table~\ref{tab:labels}). For a verification pipeline this is the worst possible outcome: the faulty reasoning is not merely missed, it is certified. And the proof checker has no way to notice, because the artefact it receives is perfectly sound.
+
+This paper asks a question about the autoformalizer's internal state:
+\begin{quote}
+\emph{When an autoformalizer turns a false step into a provable statement, does it encode that the step is false---and can that knowledge be used to catch the formalization?}
+\end{quote}
+The question matters for two reasons. Practically, a signal available inside the model \emph{before} it generates would give a monitor that costs nothing beyond the forward pass the pipeline already runs. Scientifically, it separates two explanations of silent repair: the model may fail to notice the error, or it may notice and translate the intended statement anyway. Only the second makes the error visible in its activations.
+
+We study four open autoformalizers (Goedel-Formalizer-V2-8B, StepFun-Formalizer-7B, Kimina-Autoformalizer-7B and the Herald translator) on FaithformBench-AF, where every reasoning step has a true and a corrupted variant whose formalizations were judged by DeepSeek-Prover-V2. Our findings are:
+
+\begin{enumerate}
+  \item \textbf{The model knows} (\S\ref{sec:knows}). A probe on 64 attention heads, read over the step's tokens in the prompt, separates true from corrupted steps with test AUROC 0.88--0.94 and silent repairs from faithful successes with 0.87--0.93. A fine-tuned ModernBERT on the same text reaches 0.63--0.71 and size-matched LLM judges 0.72--0.85. The signal depends on the premises: adding the preceding steps lifts the probe by up to 0.13 and leaves the text baseline unchanged.
+  \item \textbf{It can catch silent repairs} (\S\ref{sec:gate}). As a pre-generation gate on 3{,}000 fresh steps per model, the probe catches 46--48\% of silent repairs at a 20\% refusal budget while refusing only 1--3\% of faithful successes---as good as a same-size judge, better than output-side confidence signals, and without running a second model.
+  \item \textbf{It is not a lever} (\S\ref{sec:steer}). It encodes falsity, not repair, and pushing on it does not change behaviour selectively: none of 106 steering conditions across seven intervention families reduces silent repair after multiple-testing correction, while pushing against it breaks well-formedness.
+  \item \textbf{Why} (\S\ref{sec:patch}). Activation patching shows that the output is carried by the hidden states of the step's own tokens (57--72\% of the output difference restored), whereas restoring the position where falsity becomes decodable restores none of it.
+\end{enumerate}
+We close by mapping where the signal transfers---to natural errors, to PRM800K claims and to human faithfulness labels on ProofNetVerif---and where it does not (\S\ref{sec:scope}).

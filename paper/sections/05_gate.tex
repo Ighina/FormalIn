@@ -1,0 +1,29 @@
+\section{Catching Silent Repairs Before They Happen}
+\label{sec:gate}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{gate_curves}
+  \caption{Recall--cost curves of pre-generation gates on 3{,}000 fresh held-out step variants per autoformalizer. Each curve traces refusal budgets from 5\% to 50\% of steps; dots mark the 20\% budget. The shaded band is the probe's 95\% bootstrap interval. Up and to the left is better.}
+  \label{fig:gate}
+\end{figure*}
+
+\paragraph{Use case.}
+A pipeline that runs an autoformalizer already pays for its forward pass over the prompt, so a probe on that pass adds essentially no cost. We use the probe score as a \emph{gate}: before generation, refuse (or route to a human or a stronger system) the steps that look most likely to be false. Malformed output is already caught for free by Lean's type checker. The failure the checker cannot catch is a corrupted step that is formalized and proved, so we measure gates on exactly that.
+
+\paragraph{Protocol.}
+For each autoformalizer we draw 1{,}500 held-out (true, corrupted) pairs from the test problems, formalize both variants afresh with greedy decoding, and label the outputs with our own run of DeepSeek-Prover-V2~\citep{ren2025deepseekproverv2} (two samples for the statement and two for its negation, checked in Lean). This yields 215--305 silent repairs and 647--1{,}030 faithful successes per model. Each gate refuses a fixed share of steps (the \emph{budget}), and we report the share of silent repairs caught (\emph{recall}) and the share of faithful successes refused (\emph{cost}). The probe and ModernBERT were trained on the benchmark's verdicts and are applied unchanged. As a threshold-free summary we report AUROC between silent repairs and faithful successes among proved outputs.
+
+\paragraph{Why recall at a budget.}
+We initially evaluated gates with FaithformBench's UFLB score, which combines the false-negative rate, the false-positive rate and the share of failed formalizations. UFLB rewards a gate for removing malformed outputs, which the type checker removes anyway. Under UFLB, output-side gates that mainly predict malformed outputs scored best. We changed to recall at a budget \emph{after} seeing that comparison. We state this openly, report the full curves rather than a single operating point, and give the UFLB results in Appendix~\ref{app:uflb}.
+
+\input{tables/gate_results}
+
+\paragraph{Results.}
+Figure~\ref{fig:gate} and Table~\ref{tab:gate} show the results. A gate that only knows a step is false cannot catch more than about twice its budget, since half the steps are corrupted and about a fifth of those are repaired. At a 20\% budget the probe catches 46--48\% of silent repairs, close to that ceiling, while refusing 1--3\% of faithful successes. At 30\% it catches 59--70\% at a cost of 3--8\%. The size-matched Qwen2.5-7B judge reaches the same recall at 20\% (44--47\%) but bends earlier: at 30\% it catches 57--61\% at 8--9\% cost. Among proved outputs the probe separates silent repairs from faithful successes at 0.88--0.93 AUROC, against 0.85--0.87 for Qwen2.5-7B, 0.73--0.75 for Llama-3.1-8B and 0.64--0.74 for ModernBERT.
+
+\paragraph{Against output-side signals and larger judges.}
+A natural alternative is to inspect the output: a logistic regression on the generated statement's token log-probabilities and entropy, and on agreement among four sampled formalizations, catches only 19--40\% at 20\% budget while refusing 12--26\% of faithful successes. Its AUROC among proved outputs is 0.47--0.73. The model's \emph{confidence} in what it wrote does not reveal a silent repair; its representation of the \emph{input} does. Larger judges (Gemma-3-12B, Qwen2.5-14B) tie with the probe at 20\% (43--48\% caught, 1--2\% cost). Combining the probe with a judge by rank averaging raises AUROC among proved outputs to 0.90--0.93 with Qwen2.5-7B and 0.92--0.95 with Qwen2.5-14B (Appendix~\ref{app:judges}).\note{The output-side, larger-judge and combination numbers were computed with the earlier residual and head probes; rerun with the selected probe.}
+
+\paragraph{Claim strength.}
+The probe is not a better detector than every judge: 12--14B judges tie with it, and on PRM800K claims judges win (\S\ref{sec:scope}). Its advantage is that it matches a same-size judge, and beats output-side signals and a fine-tuned encoder, using only a forward pass the pipeline already runs.

@@ -1,0 +1,22 @@
+\section*{Limitations}
+
+\paragraph{One benchmark, one corruption recipe.}
+The main results rest on FaithformBench-AF, whose errors were planted by a single LLM. Natural errors are read less well (0.67--0.80 refitted), and the benchmark-trained readout does not transfer without refitting (\S\ref{sec:scope}). The gate evaluation has 215--305 silent repairs per model, so recall intervals are about $\pm$0.05--0.08.
+
+\paragraph{Labels come from a prover.}
+``Proved'' means that DeepSeek-Prover-V2 found a proof with a small sampling budget. A second prover (Goedel-Prover-V2-8B) agrees on 72--78\% of verdicts and 88--93\% of proved/not-proved decisions, and the probe's AUROC shifts by at most 0.03 under the new labels (Appendix~\ref{app:prover}). Some verdicts are still wrong, and our Mathlib version differs from the benchmark's.
+
+\paragraph{Selection history.}
+The probe configuration was chosen on validation with the test set untouched. However, the sweep and the change of gate metric from UFLB to recall at a budget came after earlier rounds of analysis on the same benchmark. We disclose the metric change and report UFLB in Appendix~\ref{app:uflb}.
+
+\paragraph{Baselines.}
+ModernBERT was trained with one seed per task, and each judge was run with one prompt wording. Stronger text baselines or prompt ensembles might narrow the gap.
+
+\paragraph{Scope of the negative results.}
+We tested additive and projection interventions only. Learned interventions (e.g.\ ReFT~\citep{wu2024reft}) or decoding-time methods might succeed where these fail. Patching does not explain what triggers a repair.
+
+\paragraph{Models.}
+All four autoformalizers have 7--8B parameters and are open. We cannot probe closed systems, and larger models may behave differently.
+
+\section*{Ethics Statement}
+This work analyses open models on public benchmarks. Its intended use is to make automated verification of mathematical reasoning more reliable by flagging unfaithful formalizations. A gate of this kind should not be treated as a guarantee: it misses roughly half of silent repairs at the budgets we study. We will release code and derived labels; redistribution of FaithformBench data follows its MIT licence.

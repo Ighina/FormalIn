@@ -1,0 +1,20 @@
+\begin{table*}[t]
+\centering
+\small
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{lcccccccccccc}
+\toprule
+ & \multicolumn{3}{c}{Goedel ($n_{\text{syc}}{=}305$)} & \multicolumn{3}{c}{StepFun ($n_{\text{syc}}{=}215$)} & \multicolumn{3}{c}{Kimina ($n_{\text{syc}}{=}263$)} & \multicolumn{3}{c}{Herald ($n_{\text{syc}}{=}246$)} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}\cmidrule(lr){8-10}\cmidrule(lr){11-13}
+Gate & R@20 & C@20 & AUC & R@20 & C@20 & AUC & R@20 & C@20 & AUC & R@20 & C@20 & AUC \\
+\midrule
+Probe (ours) & \textbf{46} & 1 & 0.93 & \textbf{46} & 1 & 0.93 & \textbf{48} & 2 & 0.88 & \textbf{47} & 1 & 0.93 \\
+Qwen2.5-7B judge & \textbf{46} & 3 & 0.87 & 44 & 3 & 0.85 & 47 & 3 & 0.85 & 45 & 2 & 0.86 \\
+Llama-3.1-8B judge & 40 & 7 & 0.75 & 36 & 9 & 0.73 & 41 & 9 & 0.73 & 35 & 7 & 0.74 \\
+ModernBERT & 37 & 12 & 0.74 & 29 & 15 & 0.65 & 25 & 11 & 0.66 & 24 & 12 & 0.64 \\
+Random & 19 & -- & 0.51 & 24 & -- & 0.53 & 21 & -- & 0.52 & 20 & -- & 0.51 \\
+\bottomrule
+\end{tabular}
+\caption{Pre-generation gate on 3{,}000 fresh held-out step variants per autoformalizer, labelled by our prover. R@20: share of sycophantic formalizations (corrupted step, proved) caught when the gate refuses the 20\% lowest-scoring steps; C@20: share of faithful successes (true step, proved) refused; AUC: AUROC separating sycophantic from faithful among proved outputs. The probe and ModernBERT were trained on benchmark verdicts and applied unchanged.}
+\label{tab:gate}
+\end{table*}
