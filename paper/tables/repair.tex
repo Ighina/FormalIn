@@ -7,12 +7,12 @@
 \toprule
 Model & $n$ (rep./ref.) & Syc.\ score & Falsity score & Repair probe & TF-IDF \\
 \midrule
-Goedel & 910/2089 & 0.41 & 0.54 & 0.73 [0.72, 0.76] & 0.66 \\
-StepFun & 731/1594 & 0.44 & 0.52 & 0.69 [0.66, 0.71] & 0.65 \\
-Kimina & 665/1237 & 0.47 & 0.52 & 0.60 [0.58, 0.64] & 0.57 \\
-Herald & 666/1335 & 0.48 & 0.50 & 0.67 [0.66, 0.71] & 0.63 \\
+Goedel & 910/2089 & 0.59 & 0.46 & 0.73 [0.72, 0.76] & 0.66 \\
+StepFun & 731/1594 & 0.56 & 0.48 & 0.69 [0.66, 0.71] & 0.65 \\
+Kimina & 665/1237 & 0.53 & 0.48 & 0.60 [0.58, 0.64] & 0.57 \\
+Herald & 666/1335 & 0.52 & 0.50 & 0.67 [0.66, 0.71] & 0.63 \\
 \bottomrule
 \end{tabular}}
-\caption{Repaired (Proved) vs.\ refuted, corrupted test steps only. Syc./falsity score: the selected probes of Table~\ref{tab:probe} applied unchanged. Repair probe: the same configuration trained on this contrast (mean of three seeds, 95\% bootstrap CI). TF-IDF: logistic regression on premises and step.}
+\caption{Repaired (Proved) vs.\ refuted, corrupted test steps only; every column is the AUROC for identifying repaired steps. Syc./falsity score: the selected probes of Table~\ref{tab:probe} applied unchanged, with a lower (more false) score counted as predicting repair. Repair probe: the same configuration trained on this contrast (mean of three seeds, 95\% bootstrap CI). TF-IDF: logistic regression on premises and step.}
 \label{tab:repair}
 \end{table}

@@ -418,12 +418,13 @@ def tab_repair():
              r"\begin{tabular}{lccccc}", r"\toprule", r"Model & $n$ (rep./ref.) & Syc.\ score & Falsity score & Repair probe & TF-IDF \\", r"\midrule"]
     for m in MODELS:
         r = R[m]
-        lines.append(f"{NAMES[m]} & {r['n_repaired']}/{r['n_refuted']} & {r['sycophancy_score']['auc']:.2f} & {r['falsity_score']['auc']:.2f} & "
+        lines.append(f"{NAMES[m]} & {r['n_repaired']}/{r['n_refuted']} & {1 - r['sycophancy_score']['auc']:.2f} & {1 - r['falsity_score']['auc']:.2f} & "
                      f"{r['repair_probe']['test_auc_mean']:.2f} [{r['repair_probe']['ci'][0]:.2f}, {r['repair_probe']['ci'][1]:.2f}] & {r['tfidf']['auc']:.2f} \\\\")
     lines += [r"\bottomrule", r"\end{tabular}",
-              r"\caption{Repaired (Proved) vs.\ refuted, corrupted test steps only. Syc./falsity score: the selected probes of "
-              r"Table~\ref{tab:probe} applied unchanged. Repair probe: the same configuration trained on this contrast (mean of three seeds, "
-              r"95\% bootstrap CI). TF-IDF: logistic regression on premises and step.}",
+              r"\caption{Repaired (Proved) vs.\ refuted, corrupted test steps only; every column is the AUROC for identifying "
+              r"repaired steps. Syc./falsity score: the selected probes of Table~\ref{tab:probe} applied unchanged, with a lower "
+              r"(more false) score counted as predicting repair. Repair probe: the same configuration trained on this contrast "
+              r"(mean of three seeds, 95\% bootstrap CI). TF-IDF: logistic regression on premises and step.}",
               r"\label{tab:repair}", r"\end{table}"]
     (TAB / "repair.tex").write_text("\n".join(lines) + "\n")
 

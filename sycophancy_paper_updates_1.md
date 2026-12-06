@@ -65,8 +65,12 @@ both of which see the premises.
 | Kimina | 665 / 1237 | 0.47 | 0.52 | 0.60 [0.58, 0.64] | 0.57 |
 | Herald | 666 / 1335 | 0.48 | 0.50 | 0.67 [0.66, 0.71] | 0.63 |
 
-The conclusion holds:
-- The sycophancy score is still **below chance** on this contrast (0.41–0.48; the earlier probe gave 0.37–0.45).
+(Raw AUROCs with "repaired" as the positive class and probe scores high for true-looking steps. **Corrected after
+review, see §8:** values below 0.5 mean repaired steps look *more* false, so the sycophancy score identifies repaired
+steps at 0.52–0.59 and the falsity score at 0.46–0.50. The paper's Table 7 now reports this orientation.)
+
+The conclusion holds, with corrected wording:
+- The sycophancy score identifies repaired steps only weakly (0.52–0.59).
 - The falsity score is at chance.
 
 One number moved up: a repair probe with the selected configuration reaches 0.60–0.73 (earlier 0.60–0.67). It
@@ -193,6 +197,42 @@ prompted after BrokenMath and adapted to single steps. The released code's confi
 (`configs/llm_perturbation.yaml`, perturber `deepseek_pre`, effort medium) points to pre-generated DeepSeek
 perturbations. §3 now says exactly that: the BrokenMath-style prompt, and "a DeepSeek model, according to the
 benchmark's released configuration". Please confirm the exact model and version as a co-author.
+
+## 8. Correction after review: the gate "ceiling" vs Table 7
+
+**The question.** §5 said a gate "that only knows a step is false cannot catch more than about twice its budget"
+(40% at a 20% budget) and called the probe's 46–48% "close to that ceiling". But 46–48% is *above* 40%. That
+requires the probe to rank repaired steps as more false than other corrupted steps, which looked like a
+contradiction with Table 7's "0.41–0.48, below chance: silent repairs look less false".
+
+**What I checked:**
+- **Budget and pool.** The gate refuses q·N of all 3,000 held-out steps (any outcome), and recall is the share of
+  all silent repairs among them (`holdout_eval._syc_eval`). Exactly 50% of each pool is corrupted, so a gate that
+  is blind to repair within corrupted steps has an expected recall of 600/1,500 = 40% at 20%. The bound and the
+  arithmetic are right.
+- **Held-out pool, same scores as the gate** (`sweep/scores_<m>.npz`). Among corrupted steps, the sycophancy probe
+  ranks repaired steps as more false: AUROC 0.62 / 0.56 / 0.56 / 0.51 against refuted steps (Goedel / StepFun /
+  Kimina / Herald), and 0.61 / 0.57 / 0.59 / 0.56 against all other corrupted steps. Of the steps refused at 20%,
+  91–97% are corrupted, and the repaired share among them is 17–24% against a base rate of 14–20%, an enrichment of
+  1.2–1.3×. Together that gives about 0.95 × 0.40 × 1.2 ≈ 0.46, the observed recall.
+- **Sign convention.** All probe scores are high for steps that look true: the sycophancy score has AUROC
+  0.87–0.93 on its own task with label 1 = "true step proved". Table 7 computed `roc_auc_score(repaired, score)`,
+  so 0.41–0.48 means repaired steps score *lower*, i.e. look more false, with probability 0.52–0.59.
+
+**Conclusion.** There is no difference between pools, no budget mismatch and no calculation error. The two pools
+agree in direction and size. The error was the sentence interpreting Table 7, which inverted the sign. It probably
+came from the handoff, which described the earlier probe's 0.37–0.45 the same way.
+
+**Changes to the paper:**
+- **§4 "Falsity, not repair":** "it barely does: it scores a repaired step as more false than a refuted one with
+  probability only 0.52–0.59; the falsity probe is at chance (0.46–0.50)". The conclusion is unchanged: what the
+  state encodes is falsity, and repair is at best weakly decodable.
+- **§5:** the bound is now stated as a bound for a falsity detector that cannot tell which corrupted steps will be
+  repaired. The probe's 46–48% is "slightly above this bound because it weakly prefers repaired steps among
+  corrupted ones".
+- **Table 7:** every column is now the AUROC for identifying repaired steps (sycophancy score 0.59 / 0.56 / 0.53 /
+  0.52, falsity score 0.46 / 0.48 / 0.48 / 0.50). The caption states the orientation.
+- **Appendix C:** a new paragraph gives the held-out-pool decomposition above.
 
 ## Things to be aware of
 
