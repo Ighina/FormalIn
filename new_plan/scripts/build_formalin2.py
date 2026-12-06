@@ -339,6 +339,30 @@ def main():
     <dt>Matched surface form</dt><dd>Faithful and unfaithful test rows matched on token count, number of numerals and number of operators (coarsened exact matching; after matching no surface feature separates the classes, AUROC 0.47–0.55). Goedel AUROC after matching: {cbg['B1']['matched']['auroc_weighted']:.3f} / {cbg['V1']['matched']['auroc_weighted']:.3f} / {cbg['V6']['matched']['auroc_weighted']:.3f} for the three comparisons, against {cbg['B1']['matched']['auroc_unmatched']:.3f} / {cbg['V1']['matched']['auroc_unmatched']:.3f} / {cbg['V6']['matched']['auroc_unmatched']:.3f} before.</dd>
     <dt>Seeds</dt><dd>Seeds 42, 123 and 456 (they change the rows used to rank heads, the classifier's initialisation and the balancing of negatives): the selected configuration wins validation under all three; its mean validation AUROC is {sd_sel['val_mean']:.3f} ± {sd_sel['val_sd']:.4f}, mean test {sd_sel['test_mean']:.3f} ± {sd_sel['test_sd']:.4f}.</dd>
   </dl>"""
+    POS = rd(R / "positions" / "positions.json")
+    PORDER = [("A_nl_last", "Informal first", "last informal token", "nothing of the Lean"), ("A_lean_last", "Informal first", "last Lean token", "informal, then Lean"),
+              ("A_lean_mean", "Informal first", "mean over Lean tokens", "informal, then Lean"), ("A_final", "Informal first", "final input token", "everything"),
+              ("B_lean_last", "Lean first", "last Lean token", "the Lean only"), ("B_nl_mean", "Lean first", "mean over informal tokens", "Lean, then informal"),
+              ("B_nl_last", "Lean first", "last informal token", "Lean, then informal"), ("B_final", "Lean first", "final input token", "everything")]
+    def _pos_rows(full=False):
+        rows = []
+        for k, order, where, seen in PORDER:
+            v = POS.get("positions", {}).get(k)
+            if not v:
+                continue
+            gm = v["models"].get("goedel", {})
+            mean = lambda t: float(np.mean([v["models"][m][t]["auroc"] for m in v["models"] if t in v["models"][m]]))
+            r = [order, E(where), E(seen), E(v["rep"].replace("heads|k=", "top ").replace("resid|d=", "residual at depth ")) + (" heads" if v["rep"].startswith("heads") else "") + "; " + ("linear" if v["clf"].startswith("linear") else "MLP"), f3(v["mean_val_auroc"])]
+            r += [f3(gm.get(t, {}).get("auroc")) for t in ("B1", "V1", "V6")] + [" / ".join(f3(mean(t)) for t in ("B1", "V1", "V6"))]
+            if full:
+                r += [" / ".join(f3(gm.get(t, {}).get("auroc")) for t in ("A_T1", "A_T2", "A_T3", "A_T4"))]
+            rows.append(r)
+        return rows
+    pos_head = ["Token order", "Read at", "Has seen", "Selected configuration", "Validation AUROC", "Goedel: truth-flipping", "still true", "vs rewrites", "Mean of 4 models (3 comparisons)"]
+    import numpy as np
+    pos_block = ("<h3>Where the signal is read</h3><p>Because the models read left to right, a position can only use what came before it. The pair was also presented in the reverse order (Lean first, then the informal statement), and probes were swept separately at each position: residual stream at five depths, three depths together, top 16 or 64 attention heads, linear and MLP classifiers, one configuration per position chosen on validation across the four models.</p>"
+                 + table(pos_head, _pos_rows(), num=(4, 5, 6, 7)) +
+                 "<p>The last informal token, read before the Lean, is at chance (0.45–0.53), as it must be. The strongest position is the last Lean token when the informal statement comes first: validation 0.977, slightly above the final token. With the Lean first, the last Lean token has seen only the Lean and gives 0.84–0.90 on Goedel, close to the separate Lean-only control; reading the informal statement afterwards adds little and nothing significant (−0.09 to +0.05 AUROC, details on FormalIn2-Logs). So the comparison with the text is computed when the model reads the Lean after the text, the order autoformalizers are trained on, and not when it reads the text after the Lean.</p>") if POS else ""
     logs_link = f"<a href='{a.logs_url}'>FormalIn2-Logs</a>" if a.logs_url else "FormalIn2-Logs"
     clean = f"""<title>FormalIn2</title>{CSS}
 <div class="wrap">
@@ -401,6 +425,7 @@ def main():
   <p>The probe separates both kinds of unfaithful statement from faithful ones, and beats the text baselines in each comparison. The second and third rows contain only true statements, so truth value cannot explain them; the third compares two groups that were both edited. In every row the probe that sees only the Lean statement is not far behind, which is the caveat stated at the top.</p>
   {('<h3>Against size-matched judges</h3>' + table(["Encoding model", "Comparison", "Selected probe", "Qwen2.5-7B judge", "Llama-3.1-8B judge", "Probe − Qwen", "Probe − Llama"], jrows, num=(2, 3, 4)) + '<p class="muted">Same test rows for every scorer; differences with 95% intervals from resampling test problems. Judge scores are the one-word answer; the variant that reasons before answering is ' + ('weaker (Qwen 0.87 / 0.75 / 0.74, Llama 0.80 / 0.75 / 0.74 on the three comparisons for these rows), so the one-word score is the stronger baseline; details on FormalIn2-Logs.' if cot_done else 'still running.') + '</p><p>Every probe scores above the Llama judge, significantly so except for Kimina on still-true edits. Goedel and StepFun beat the Qwen judge in every comparison (by 0.04 on truth-flipping edits, 0.08–0.10 on still-true ones, 0.13–0.15 against equivalent rewrites). Kimina and Herald tie the Qwen judge on truth-flipping and still-true edits and beat it by 0.12–0.13 against equivalent rewrites. The judges are weakest where the edit keeps the statement true and the comparison is with another rewritten statement.</p>') if jrows else ''}
   {robust}
+  {pos_block}
   <h3>One probe per category, or one for all?</h3>
   {table(["Category", "Test unfaithful", "Probe trained on this category", "Joint probe, scored on this category", "Probe that never saw this category"], cat_rows, num=(1, 2, 3, 4))}
   <p class="muted">Truth-flipping edits, Goedel. Merging the categories costs little, and a probe trained without a category mostly still detects it; T4 is the exception and has few test examples.</p>
@@ -560,6 +585,14 @@ python scripts/build_formalin2.py --out DIR                 # these two pages</p
   {table(["Judge", "Experiment", "Test unfaithful / all", "AUROC"], [[E(JN.get(j, j)), E(t), f"{x['n_test_unfaithful']} / {x['n_test']}", ci(x)] for j, v in jev.items() for t, x in v.items()], num=(2,)) if jev else '<p>Not run yet.</p>'}
   {table(["Encoding model", "Comparison", "Probe", "Judge", "Judge score", "Probe − judge [95% CI]"], [[MODELS[m], TN.get(t, t), f3(v['probe']), E(JN.get(j, j)), f3(v['judge']), dci(v)] for m, r in pvj.items() for t, x in r.items() for j, v in x.items()], num=(2, 4)) if pvj else ''}
   <p class="muted">Prompt: the FormalIn faithfulness prompt ("Is the Lean 4 statement a faithful formalization of the informal statement (same hypotheses, same conclusion, nothing weakened, strengthened or left out)?"). One-word score: log P(TRUE) − log P(FALSE), summing the probability of every vocabulary token that begins either word. Run with Hugging Face transformers on CPU (no GPU was free), bfloat16, on all 680 test rows. The reasoning variant (five sampled answers, share of TRUE) {'is included above.' if cot_done else 'is still running on CPU.'}</p>
+</section>
+
+<section>
+  <h2>Read positions and token order</h2>
+  {table(pos_head + ["Goedel, category probes T1 / T2 / T3 / T4"], _pos_rows(full=True), num=(4, 5, 6, 7)) if POS else '<p>Not run yet.</p>'}
+  {table(["Encoding model", "Comparison", "Last informal token minus last Lean token (Lean first)", "Final token minus last Lean token (Lean first)"], [[MODELS[m], TN.get(t, t), dci(v["B_nl_last"]), dci(v["B_final"])] for m, r in POS.get("minus_lean_first", {}).items() for t, v in r.items() if t in ("B1", "V1", "V6") and "B_nl_last" in v and "B_final" in v]) if POS else ''}
+  <p class="muted">Same forward pass, so the difference is what the informal statement adds once the Lean has been read. Each position uses its own selected configuration; 95% intervals from resampling test problems.</p>
+  <p><strong>A leak in the category probes.</strong> At the last informal token, which cannot see the Lean, the T4 probe reaches 0.59–0.68 (T1 and T2 0.54–0.56). The positions cannot know about the edit, so this comes from which problems contribute negatives: hypothesis edits exist only for problems that have hypotheses, and the probe learns to recognise such problems from the text. The comparisons B1, V1 and V6 stay at chance there (0.45–0.53), and the same-problem control in Control B is unaffected, but the per-category numbers, T4 above all, may be inflated by an amount not yet measured; they need a problem-matched set of originals.</p>
 </section>
 
 <section>
