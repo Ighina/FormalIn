@@ -247,7 +247,7 @@ def modernbert(models, out: Path) -> dict:
             seeds = [S[tag][t]["test_auc"] for tag in ("lr3e-05", "lr3e-05_s1", "lr3e-05_s2") if tag in S and t in S[tag]]
             res[m][t] = {"seeds": seeds, "mean": float(np.mean(seeds)), "sd": float(np.std(seeds, ddof=1)) if len(seeds) > 1 else 0.0,
                          "e10": S["lr3e-05_e10"][t]["test_auc"] if "lr3e-05_e10" in S and t in S["lr3e-05_e10"] else float("nan"),
-                         "e10_best_epoch": S["lr3e-05_e10"][t].get("best_epoch") if "lr3e-05_e10" in S and t in S["lr3e-05_e10"] else None}
+                         "e10_best_epoch": int(np.argmax(S["lr3e-05_e10"][t]["val_auc_by_epoch"])) + 1 if "lr3e-05_e10" in S and t in S["lr3e-05_e10"] else None}
     write_json(out / "modernbert.json", res)
     return res
 

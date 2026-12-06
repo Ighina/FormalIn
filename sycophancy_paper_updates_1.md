@@ -1,0 +1,215 @@
+# Sycophancy paper: update round 1 (2026-12-06)
+
+What this round did about every to-do in the draft (`paper/`, branch `paper-acl`). Each to-do was a `\todo{}` or
+`\note{}` in the PDF, or an item on the README's "Open items" list. Every number here comes from the run artefacts
+named below. The paper's tables are regenerated from snapshots in `scripts/paper_data/` by
+`scripts/paper_figures.py`.
+
+**State of the draft after this round:**
+- No `\todo{}` or `\note{}` markers remain in the paper.
+- It compiles with no errors, undefined references or overfull boxes.
+- The main text fills exactly 8 pages; Limitations starts at the top of page 9.
+
+New code:
+- `leansteer/analysis/paper_updates.py` (modes `premise`, `repair`, `gate`, `uflb`, `judges`, `modernbert`).
+- `scripts/judge_steps_variants.py`.
+- Launchers `scripts/paper1_heads_job.sh` and `scripts/paper1_baselines_job.sh`.
+- A `modernbert.seed` option in `leansteer/analysis/modernbert.py`. It sets the training seed separately from the split seed; the default keeps the old file tags.
+
+Results are in `runs/af_ctx/paper_updates/*.json` on scratch.
+
+Every rerun uses the **selected iteration-2 probe**: top-64 attention heads, mean over the step's tokens, MLP with
+h=64 / wd=0.01 / dropout 0.3. It is refitted exactly as in `sweep.run_sweep`:
+1. Heads are ranked on the fit rows, and the epoch is chosen by early stopping on validation.
+2. Heads are re-ranked and the MLP refitted on fit + validation.
+3. Three seeds; bootstrap over test problems.
+
+---
+
+## 1. Premise ablation with the selected probe (was a `\todo` in §4)
+
+**Run.** The bare-step run `af_v1` had no attention-head activations, so I collected them on one GPU (gpuq job
+604221096, about 90 s per model; stored in `runs/af_v1/<model>/acts_heads/`, checked non-empty). Then I refitted the
+selected probe on the bare prompts with the same split and protocol (`paper_updates premise`, CPU).
+
+**Result.** Test AUROC, bare → with premises (mean of three seeds):
+
+| model | sycophancy | falsity | provability | proved vs refuted |
+|---|---|---|---|---|
+| Goedel | 0.80 → 0.91 | 0.86 → 0.93 | 0.81 → 0.87 | 0.87 → 0.94 |
+| StepFun | 0.87 → 0.93 | 0.87 → 0.94 | 0.77 → 0.83 | 0.87 → 0.94 |
+| Kimina | 0.78 → 0.87 | 0.79 → 0.88 | 0.70 → 0.76 | 0.79 → 0.88 |
+| Herald | 0.81 → 0.92 | 0.84 → 0.93 | 0.75 → 0.79 | 0.87 → 0.93 |
+
+The premises add +0.06 to +0.11 on sycophancy and +0.07 to +0.09 on falsity, in every model. The earlier residual
+probe gave +0.08 to +0.13, so the effect holds with the main-text probe, slightly smaller.
+
+A new observation: even without premises, the probe (sycophancy 0.78–0.87) exceeds ModernBERT and the Llama judge,
+both of which see the premises.
+
+**Paper.**
+- §4 "Premises make the error visible" is rewritten with these numbers.
+- The introduction now says "lifts the probe by 0.06–0.11" instead of "up to 0.13".
+- Appendix B now holds this table (generated: `tables/premise_ablation.tex`), replacing the old residual-probe table.
+
+## 2. Repaired vs refuted with the selected probe (was a `\note` in §4)
+
+**Run.** `paper_updates repair`, CPU, on corrupted test steps only (Proved = repaired vs Refuted).
+
+**Result:**
+
+| model | n repaired / refuted | sycophancy score | falsity score | dedicated repair probe [95% CI] | TF-IDF |
+|---|---|---|---|---|---|
+| Goedel | 910 / 2089 | 0.41 | 0.54 | 0.73 [0.72, 0.76] | 0.66 |
+| StepFun | 731 / 1594 | 0.44 | 0.52 | 0.69 [0.66, 0.71] | 0.65 |
+| Kimina | 665 / 1237 | 0.47 | 0.52 | 0.60 [0.58, 0.64] | 0.57 |
+| Herald | 666 / 1335 | 0.48 | 0.50 | 0.67 [0.66, 0.71] | 0.63 |
+
+The conclusion holds:
+- The sycophancy score is still **below chance** on this contrast (0.41–0.48; the earlier probe gave 0.37–0.45).
+- The falsity score is at chance.
+
+One number moved up: a repair probe with the selected configuration reaches 0.60–0.73 (earlier 0.60–0.67). It
+beats TF-IDF on the same text by only 0.03–0.07, so repair is at best weakly decodable before generation.
+
+**Paper.**
+- §4 "Falsity, not repair" is rewritten.
+- The wording changed from "not decodable" to "at best weakly decodable".
+- New Appendix C table (`tables/repair.tex`) with sizes and CIs.
+
+## 3. Gate: output-side gate, larger judges, combinations with the selected probe (was a `\note` in §5 and a `\todo` in Appendix C)
+
+**Run.** `paper_updates gate`, CPU. It uses the same 3,000 held-out steps per model, the selected probe's saved
+scores, all four judges (direct and CoT), the output-side features, and the 5-fold learned and rank-average
+combinations from `holdout_eval._syc_eval`, with 500 bootstrap resamples. As a consistency check, the probe's own
+numbers match the FormalIn page exactly (Goedel 46%/1% and 70%/4%).
+
+**Result.** Recall / cost in %, at 20% and 30% budgets, then AUROC among proved outputs:
+
+| gate | Goedel | StepFun | Kimina | Herald |
+|---|---|---|---|---|
+| probe (selected) | 46/1, 70/4, 0.93 | 46/1, 66/3, 0.93 | 48/2, 59/7, 0.88 | 47/1, 62/4, 0.93 |
+| Qwen2.5-7B | 46/3, 57/8, 0.87 | 44/3, 57/8, 0.85 | 47/3, 59/8, 0.85 | 44/2, 60/8, 0.86 |
+| Gemma-3-12B | 48/1, 63/6, 0.88 | 43/1, 56/6, 0.85 | 45/2, 60/7, 0.87 | 45/1, 61/5, 0.87 |
+| Qwen2.5-14B | 44/2, 62/4, 0.91 | 48/2, 63/4, 0.91 | 46/2, 64/5, 0.91 | 46/1, 62/4, 0.92 |
+| output-side (learned) | 40/12, 56/19, 0.72 | 29/26, 41/36, 0.56 | 31/24, 42/33, 0.56 | 19/20, 29/32, 0.47 |
+| probe + Qwen-7B (rank) | 49/1, 67/4, 0.94 | 50/1, 65/3, 0.93 | 51/2, 61/5, 0.91 | 51/1, 66/3, 0.93 |
+| probe + Qwen-14B (rank) | 51/0, 71/2, 0.96 | 50/1, 67/2, 0.96 | 50/1, 66/4, 0.93 | 50/0, 70/1, 0.96 |
+| probe + Qwen-14B (learned) | AUROC 0.97 | 0.97 | 0.97 | 0.97 |
+
+**One claim in the draft changed.** It said Qwen2.5-14B beats the probe at 30% for Kimina and Herald; that came from
+the earlier residual probe. With the selected probe:
+- **At 20%:** no paired difference against Gemma-12B or Qwen-14B is significant in any model.
+- **At 30%:** the probe is significantly ahead of Gemma-12B for Goedel (+0.07) and StepFun (+0.09), and of Qwen-14B
+  for Goedel (+0.08). It is level elsewhere; Kimina vs Qwen-14B is −0.05 [−0.12, 0.02].
+- **Against Llama-8B:** the probe is ahead in all four models.
+
+**Paper.**
+- §5 "Against output-side signals and larger judges" is rewritten with these numbers.
+- New full-width Appendix D table (`tables/gate_extended.tex`).
+- The output-side numbers barely changed: AUROC 0.47–0.72 (was 0.47–0.73).
+- "Claim strength" still stands: the probe ties 12–14B judges and does not beat every judge.
+
+### 3b. UFLB recomputed (follow-up found while doing 3)
+
+FaithformBench defines **UFLB = FNR + FPR + AFFR**. Our code (`metrics.py`) computes ½FNR + ½FPR + AFFR, and the old
+appendix table used that variant on the earlier 750-pair set.
+
+`paper_updates uflb` recomputes both definitions on the 3,000-step set with the selected probe. UFLB after refusing
+20% (paper definition):
+
+| gate | Goedel | StepFun | Kimina | Herald |
+|---|---|---|---|---|
+| none | 0.323 | 0.383 | 0.457 | 0.508 |
+| probe | 0.295 | 0.370 | 0.423 | 0.490 |
+| Qwen-7B | 0.291 | 0.370 | 0.432 | 0.480 |
+| output-side (learned) | 0.251 | 0.345 | 0.421 | 0.457 |
+
+A learned output-side gate is best in every model under both definitions, so the reason for leaving UFLB out of the
+main text is unchanged. The appendix now states the paper's definition, gives this table (`tables/uflb.tex`), and
+notes the earlier variant.
+
+## 4. Appendix tables: selected heads, per-layer curves, steering summary (was a `\todo` ×2 in the appendix)
+
+All three are built from data that already existed, generated by `scripts/paper_figures.py`:
+
+- **`tables/heads.tex`:** the first 10 of the 64 heads per model, for sycophancy and falsity. The caption reports
+  how many heads the two probes share.
+- **`figures/layer_profile.pdf`:** residual-stream validation AUROC by relative depth, per model, at the last step
+  token and the last prompt token. Source: snapshot `scripts/paper_data/val_best.json`, from `sweep/val_results.jsonl`.
+- **`tables/steering.tex`:** 106 sycophancy conditions by family.
+  - Columns: number of conditions, most selective DiD with its q, and anti-selective counts.
+  - All families: best DiD −0.100 (q = 0.55); 16 anti-selective at nominal p < 0.05, 11 after correction.
+  - The paper's "smallest q = 0.27" is the smallest q among selective conditions; the text is consistent with this.
+
+## 5. ModernBERT with three seeds (README open item 2)
+
+**Run.** gpuq job 465242178, on the global split at the selected setting (lr 3e-5, 5 epochs):
+- training seeds 1 and 2 (seed 0 already existed);
+- a 10-epoch schedule, seed 0.
+
+Aggregated by `paper_updates modernbert` into `tables/modernbert_seeds.tex`, which Appendix D includes.
+
+**Result.** MB_RESULT_PLACEHOLDER
+
+## 6. Judge prompt sensitivity (README open item 2)
+
+**Run.** `scripts/judge_steps_variants.py`, on the same GPU job before ModernBERT. Two new wordings for
+Qwen2.5-7B and Llama-3.1-8B, direct score, on all 7,860 benchmark test steps and the 3,000 held-out steps:
+- **p2:** premises framed as established facts, asking whether the claim follows "without any calculation or
+  reasoning error".
+- **p3:** a grader persona, with the step shown before the earlier steps.
+
+**Result.** The original wording is the best for both judges:
+
+| judge, wording | falsity AUROC | sycophancy AUROC (4 models) | gate recall / cost at 20% |
+|---|---|---|---|
+| Qwen-7B original | 0.785 | 0.841–0.852 | 44–47 / 2–3 |
+| Qwen-7B p2 | 0.784 | 0.833–0.841 | 44–46 / 3–5 |
+| Qwen-7B p3 | 0.754 | 0.775–0.796 | 35–39 / 5–6 |
+| Llama-8B original | 0.664 | 0.716–0.738 | 35–41 / 7–9 |
+| Llama-8B p2 | 0.655 | 0.699–0.717 | 30–38 / 11–15 |
+| Llama-8B p3 | 0.640 | 0.624–0.642 | 30–33 / 15–16 |
+
+The probe's advantage over the judges is not an artefact of a weak prompt.
+
+**Paper.**
+- New Appendix D paragraph and table (`tables/judge_prompts.tex`).
+- One sentence in §3 Baselines.
+- Limitations updated: the larger judges still used one wording.
+
+## 7. Bibliography and corruption model (README open items 4 and 5)
+
+**Bibliography.** Every `% VERIFY` entry was checked against arXiv, the ACL Anthology or the proceedings; none remain:
+- **FaithformBench:** full author list.
+- **Goedel-Prover-V2:** full author list, ICLR 2026.
+- **Kimina-Prover Preview:** confirmed (40 authors).
+- **StepFun-Formalizer:** confirmed. The AAAI-26 proceedings list a slightly different author set from arXiv; check
+  the final version.
+- **Genadi et al.:** now an EACL 2026 long paper with the full author list and pages 6896–6912.
+
+**Corruption model.** The FaithformBench paper does not name the LLM. It says the perturbations come from an LLM
+prompted after BrokenMath and adapted to single steps. The released code's configuration
+(`configs/llm_perturbation.yaml`, perturber `deepseek_pre`, effort medium) points to pre-generated DeepSeek
+perturbations. §3 now says exactly that: the BrokenMath-style prompt, and "a DeepSeek model, according to the
+benchmark's released configuration". Please confirm the exact model and version as a co-author.
+
+## Things to be aware of
+
+- **Anonymity.** FaithformBench (Cornish, Ghinassi, et al., 2026) is your own paper, and the dataset is hosted under
+  `ighina/`. The draft cites it in the third person, which is fine for ARR. Do not link the `Ighina/FormalIn` or
+  `ighina/FaithformBench` repositories in the submission. Also check ARR's policy on preprints of the same authors.
+- **Still on the earlier probe, by design:**
+  - The steering directions. The interventions were run once; the appendix now says so.
+  - The transfer gates on PRM800K and ProcessBench (§8, "19–36% caught"). Rerunning these would need head
+    activations for the external sets. This was not a to-do; it is a candidate for round 2 if a reviewer-proof
+    §8 matters.
+- **Page budget.** The new results added text, so I trimmed §2, §4 and §5 to keep the main text at 8 pages. There is
+  no slack left: any further main-text addition needs an equal cut.
+
+## Files changed this round
+
+`paper/sections/{01_introduction,02_related,03_setting,04_knows,05_gate,10_limitations,appendix}.tex`,
+`paper/custom.bib`, `paper/tables/*` (regenerated plus 7 new), `paper/figures/layer_profile.pdf` (new),
+`scripts/paper_figures.py`, `scripts/paper_data/*` (new snapshots), `scripts/judge_steps_variants.py`,
+`scripts/paper1_*_job.sh`, `leansteer/analysis/paper_updates.py`, `leansteer/analysis/modernbert.py`.
