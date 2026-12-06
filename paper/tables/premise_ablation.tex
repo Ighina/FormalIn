@@ -1,0 +1,18 @@
+\begin{table}[t]
+\centering
+\small
+\setlength{\tabcolsep}{2.5pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lcccc}
+\toprule
+Model & Sycophancy & Falsity & Provability & Proved vs.\ ref. \\
+\midrule
+Goedel & 0.80 $\to$ 0.91 & 0.86 $\to$ 0.93 & 0.81 $\to$ 0.87 & 0.87 $\to$ 0.94 \\
+StepFun & 0.87 $\to$ 0.93 & 0.87 $\to$ 0.94 & 0.77 $\to$ 0.83 & 0.87 $\to$ 0.94 \\
+Kimina & 0.78 $\to$ 0.87 & 0.79 $\to$ 0.88 & 0.70 $\to$ 0.76 & 0.79 $\to$ 0.88 \\
+Herald & 0.81 $\to$ 0.92 & 0.84 $\to$ 0.93 & 0.75 $\to$ 0.79 & 0.87 $\to$ 0.93 \\
+\bottomrule
+\end{tabular}}
+\caption{Selected probe (top-64 step-mean heads, MLP), test AUROC without $\to$ with the premises in the prompt. Same split, configuration and protocol; mean of three seeds.}
+\label{tab:context}
+\end{table}

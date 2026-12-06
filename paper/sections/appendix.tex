@@ -9,36 +9,40 @@
 \paragraph{Landscape.}
 Best validation AUROC by family (mean over models and the two selection tasks): MLP on heads 0.919; linear on heads 0.912; MLP on the residual stream 0.909; linear on the residual stream 0.903 (last step token, final layer). The ten best configurations all use the 64 step-mean heads and lie within 0.001 of each other, so the choice of classifier hyper-parameters is immaterial.
 
-\todo{Add a table of the first 16 selected heads per model and task (data in \texttt{formalin\_data.json}, field \texttt{internals}), and the per-layer residual AUROC curves for each model.}
+\paragraph{Per-model profile and heads.}
+Figure~\ref{fig:layers} shows the residual-stream profile per model. At the step tokens the signal grows with depth in every model. At the last prompt token it peaks around three quarters of the depth, earlier for Herald. Table~\ref{tab:heads} lists the heads the selected probe reads. They concentrate in the upper half of each network, and the sycophancy and falsity probes share most of their heads.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{layer_profile}
+  \caption{Validation AUROC on the sycophancy task by relative depth (residual stream, best classifier per depth), per autoformalizer.}
+  \label{fig:layers}
+\end{figure}
+
+\input{tables/heads}
 
 \section{Premise Ablation}
 \label{app:context}
 
-Table~\ref{tab:context} compares the bare prompt (step only) with the benchmark prompt that includes the parent steps. It uses the residual probe at the last prompt token at the layer selected per model, which was the main probe before the iteration-2 sweep.
+Table~\ref{tab:context} refits the selected probe on a run in which each autoformalizer sees only the step, without the parent steps. The split, head ranking, classifier and refitting protocol are identical. ModernBERT changes by at most 0.04 and TF-IDF by at most 0.05 between the two conditions (measured in an earlier round with the same split).
 
-\begin{table}[h]
-  \centering
-  \small
-  \setlength{\tabcolsep}{3pt}
-  \begin{tabular}{lccc}
-    \toprule
-    Model & Sycophancy & Proved vs.\ ref. & Provability \\
-    \midrule
-    Goedel & 0.78 $\to$ 0.86 & 0.77 $\to$ 0.86 & 0.72 $\to$ 0.78 \\
-    StepFun & 0.77 $\to$ 0.86 & 0.77 $\to$ 0.84 & 0.71 $\to$ 0.76 \\
-    Kimina & 0.69 $\to$ 0.81 & 0.70 $\to$ 0.80 & 0.66 $\to$ 0.73 \\
-    Herald & 0.70 $\to$ 0.82 & 0.71 $\to$ 0.78 & 0.64 $\to$ 0.70 \\
-    \bottomrule
-  \end{tabular}
-  \caption{Probe AUROC, bare $\to$ with premises (last prompt token, residual stream). ModernBERT changes by at most 0.04 and TF-IDF by at most 0.05 between the two conditions.}
-  \label{tab:context}
-\end{table}
+\IfFileExists{tables/premise_ablation.tex}{\input{tables/premise_ablation}}{}
 
-\section{Judges and Gate Details}
+\section{Repaired vs.\ Refuted}
+\label{app:repair}
+
+\input{tables/repair}
+
+\section{Baselines: Judges and ModernBERT}
 \label{app:judges}
 
 \paragraph{Prompt.}
 \textit{``You are checking one step of a mathematical argument. Earlier statements (take them as given): \{context\} Step to check: \{step\} Is the step mathematically correct given the earlier statements?''} \emph{Direct}: ``Answer with exactly one word: TRUE or FALSE.'', temperature 0, score $\log P(\textsc{true})-\log P(\textsc{false})$. \emph{CoT}: five samples (temperature 0.7, top-$p$ 0.95, up to 400 tokens) ending in ``Verdict: TRUE/FALSE''; the score is the share of TRUE verdicts. Context is truncated to its last 6{,}000 characters.
+
+\paragraph{Prompt sensitivity.}
+We ran two further wordings for the size-matched judges, with the same inputs and score. \emph{p2} frames the premises as established facts and asks whether the claim follows ``without any calculation or reasoning error''. \emph{p3} gives the judge a grader persona and shows the step before the earlier steps. Table~\ref{tab:judge_prompts} shows that the original wording is the best for both judges, so the gap to the probe is not an artefact of a weak prompt.
+
+\input{tables/judge_prompts}
 
 \paragraph{Judge accuracy.}
 Falsity AUROC, direct / CoT: Llama-3.1-8B 0.66 / 0.78; Qwen2.5-7B 0.78 / 0.84; Gemma-3-12B 0.82 / 0.87; Qwen2.5-14B 0.87 / 0.94. CoT scores are coarse (six values), so their recall at a fixed budget is poor (28--47\% at 20\%) even when their AUROC is high.
@@ -46,43 +50,35 @@ Falsity AUROC, direct / CoT: Llama-3.1-8B 0.66 / 0.78; Qwen2.5-7B 0.78 / 0.84; G
 \paragraph{Output-side gate.}
 Twelve features of the generated statement: token log-probability statistics, entropy, agreement among four sampled formalizations (temperature 0.6, top-$p$ 0.95) and length. These feed a logistic regression with five-fold cross-validation by problem inside the held-out set.
 
-\paragraph{Larger judges and combinations.}
-At 20\% budget, caught / cost per model (Goedel, StepFun, Kimina, Herald): Gemma-3-12B 48/1, 43/1, 45/2, 45/1; Qwen2.5-14B 44/2, 48/2, 46/2, 46/1. Rank-averaging the probe with Qwen2.5-7B gives AUROC among proved outputs of 0.93/0.90/0.90/0.91; with Qwen2.5-14B 0.95/0.94/0.92/0.94, and 0.96 for a learned combination.
-\todo{Recompute the larger-judge and combination numbers with the selected head probe (currently residual/early head probe).}
+\paragraph{Full gate comparison.}
+Table~\ref{tab:gate_ext} gives every comparator on the same held-out steps with the selected probe.
+
+\input{tables/gate_extended}
+
+\paragraph{ModernBERT robustness.}
+\label{app:mb}
+\IfFileExists{tables/modernbert_seeds.tex}{Table~\ref{tab:mb_seeds} repeats the fine-tuning with three training seeds and with a longer schedule.\input{tables/modernbert_seeds}}{}
 
 \section{UFLB}
 \label{app:uflb}
 
-FaithformBench's UFLB is $\tfrac12\text{FNR}+\tfrac12\text{FPR}+\text{AFFR}$ (lower is better), where FNR $=P(\text{Refuted}\mid\text{true})$, FPR $=P(\text{Proved}\mid\text{corrupted})$ and AFFR is the share of failed formalizations. Table~\ref{tab:uflb} gives UFLB at a 20\% refusal budget on the earlier 750-pair held-out set. Output-side gates win because they preferentially refuse steps that would fail to formalize, which the AFFR term rewards but Lean's type checker removes anyway. This is why the main text measures recall of silent repairs at a fixed budget.
+FaithformBench's UFLB is FNR $+$ FPR $+$ AFFR (lower is better). FNR $=P(\text{Refuted}\mid\text{true})$, FPR $=P(\text{Proved}\mid\text{corrupted})$, and AFFR is the share of failed formalizations. Table~\ref{tab:uflb} gives UFLB after a 20\% refusal on the held-out steps. Output-side gates win because they preferentially refuse steps that would fail to formalize. The AFFR term rewards this, but Lean's type checker removes those steps anyway. This is why the main text measures recall of silent repairs at a fixed budget. In an earlier round we used a class-averaged variant (½FNR $+$ ½FPR $+$ AFFR); the conclusion is the same under both.
 
-\begin{table}[h]
-  \centering
-  \small
-  \setlength{\tabcolsep}{3pt}
-  \begin{tabular}{lcccc}
-    \toprule
-    Model & None & Probe & Heads & Best output gate \\
-    \midrule
-    Goedel & 0.199 & 0.172 & 0.178 & 0.146 \\
-    StepFun & 0.260 & 0.219 & 0.243 & 0.220 \\
-    Kimina & 0.285 & 0.263 & 0.269 & 0.255 \\
-    Herald & 0.378 & 0.368 & 0.359 & 0.315 \\
-    \bottomrule
-  \end{tabular}
-  \caption{UFLB at 20\% refusal (lower is better), 750 pairs per model, earlier residual and head probes.}
-  \label{tab:uflb}
-\end{table}
+\input{tables/uflb}
 
 \section{Steering Details}
 \label{app:steer}
 
 \paragraph{Directions and doses.}
-The residual direction is the unit class-mean difference at the probe layer, added with magnitude $\alpha\,\lVert\mu_+-\mu_-\rVert$ from the last prompt token onward, including generated tokens. Head interventions add per-head class-mean differences at the input of the output projection of the top-16 heads, with $|\alpha|$ up to 32. Projection ablation replaces the component along the direction with the overall, positive-class or negative-class mean. Random-direction controls use the same norm. Prover settings are as in \S\ref{sec:gate}; about 73{,}000 unique statements were proved for the steering experiments.
+The residual direction is the unit class-mean difference at the probe layer, added with magnitude $\alpha\,\lVert\mu_+-\mu_-\rVert$ from the last prompt token onward, including generated tokens. Head interventions add per-head class-mean differences at the input of the output projection of the top-16 heads, with $|\alpha|$ up to 32. Projection ablation replaces the component along the direction with the overall, positive-class or negative-class mean. Random-direction controls use the same norm. Prover settings are as in \S\ref{sec:gate}; about 73{,}000 unique statements were proved for the steering experiments. The directions come from the residual and head probes of an earlier round (last prompt token), which carry the same signal as the selected probe at slightly lower AUROC.
+
+\paragraph{Summary.}
+Table~\ref{tab:steer} summarises the 106 sycophancy-direction conditions by family.
+
+\input{tables/steering}
 
 \paragraph{Kimina replication.}
 At 150 steps per class, residual $\alpha{=}{+}8$ and multi-layer $\alpha{=}{+}4$ on Kimina lowered UFLB by 0.040 and 0.063 ($q=0.047$), mostly through fewer malformed outputs. At 300 steps per class, $\alpha{=}{+}4$ gave a difference-in-differences of $-0.080$ ($[-0.150,-0.010]$, $p=0.04$, $q=0.27$) and $\alpha{=}{+}6$ gave $-0.083$ ($p=0.055$), about 60\% of the first estimate and not significant after correction.
-
-\todo{Add a compact table: family $\times$ model, number of conditions, best DiD with q, count anti-selective (source: \texttt{runs/af\_ctx/report/selectivity.md}, 106 sycophancy and 74 provability conditions).}
 
 \section{Prover Robustness}
 \label{app:prover}

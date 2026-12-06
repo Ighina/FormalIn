@@ -1,0 +1,29 @@
+\begin{table*}[t]
+\centering
+\small
+\setlength{\tabcolsep}{3pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lcccccccccccc}
+\toprule
+ & \multicolumn{3}{c}{Goedel} & \multicolumn{3}{c}{StepFun} & \multicolumn{3}{c}{Kimina} & \multicolumn{3}{c}{Herald} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}\cmidrule(lr){8-10}\cmidrule(lr){11-13}
+Gate & R/C@20 & R/C@30 & AUC & R/C@20 & R/C@30 & AUC & R/C@20 & R/C@30 & AUC & R/C@20 & R/C@30 & AUC \\
+\midrule
+Probe (ours) & 46/1 & 70/4 & 0.93 & 46/1 & 66/3 & 0.93 & 48/2 & 59/7 & 0.88 & 47/1 & 62/4 & 0.93 \\
+Qwen2.5-7B & 46/3 & 57/8 & 0.87 & 44/3 & 57/8 & 0.85 & 47/3 & 59/8 & 0.85 & 44/2 & 60/8 & 0.86 \\
+Llama-3.1-8B & 40/8 & 53/14 & 0.75 & 36/9 & 48/16 & 0.73 & 41/9 & 51/15 & 0.73 & 35/7 & 49/15 & 0.73 \\
+Gemma-3-12B & 48/1 & 63/6 & 0.88 & 43/1 & 56/6 & 0.85 & 45/2 & 60/7 & 0.87 & 45/1 & 61/5 & 0.87 \\
+Qwen2.5-14B & 44/2 & 62/4 & 0.91 & 48/2 & 63/4 & 0.91 & 46/2 & 64/5 & 0.91 & 46/1 & 62/4 & 0.92 \\
+Qwen2.5-14B CoT & 31/1 & 52/2 & 0.93 & 36/0 & 53/1 & 0.92 & 37/2 & 57/2 & 0.94 & 38/1 & 58/1 & 0.93 \\
+\midrule
+Output-side (learned) & 40/12 & 56/19 & 0.72 & 29/26 & 41/36 & 0.56 & 31/24 & 42/33 & 0.56 & 19/20 & 29/32 & 0.47 \\
+Output + probe & 51/4 & 67/9 & 0.90 & 50/3 & 65/9 & 0.88 & 49/5 & 62/11 & 0.85 & 44/2 & 57/7 & 0.89 \\
+\midrule
+Probe + Qwen-7B (rank) & 49/1 & 67/4 & 0.94 & 50/1 & 65/3 & 0.93 & 51/2 & 61/5 & 0.91 & 51/1 & 66/3 & 0.93 \\
+Probe + Qwen-14B (rank) & 51/0 & 71/2 & 0.96 & 50/1 & 67/2 & 0.96 & 50/1 & 66/4 & 0.93 & 50/0 & 70/1 & 0.96 \\
+Probe + Qwen-14B (learned) & 50/0 & 67/1 & 0.97 & 47/0 & 64/1 & 0.97 & 50/0 & 65/1 & 0.97 & 46/0 & 65/0 & 0.97 \\
+\bottomrule
+\end{tabular}}
+\caption{Held-out gate, all comparators on the same 3{,}000 steps per model, with the selected probe. R/C: \% of silent repairs caught / \% of faithful successes refused at a 20\% or 30\% refusal budget; AUC: silent repairs vs.\ faithful successes among proved outputs. Judges use the direct score unless marked CoT. Learned gates and combinations are 5-fold logistic regressions grouped by problem.}
+\label{tab:gate_ext}
+\end{table*}

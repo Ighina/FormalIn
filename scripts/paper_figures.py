@@ -226,6 +226,216 @@ def tab_labels():
     (TAB / "label_distribution.tex").write_text("\n".join(lines) + "\n")
 
 
+# ---------------------------------------------------------------- Appendix exhibits
+def fig_layers():
+    """Per-model residual-stream profile (validation AUROC, sycophancy task, best classifier per depth)."""
+    V = json.loads((DATA / "val_best.json").read_text())
+    fig, axes = plt.subplots(1, 2, figsize=(3.1, 1.65), sharey=True)
+    for ax, (anc, title) in zip(axes, [("step_last", "Last step token"), ("prompt_last", "Last prompt token")]):
+        for m, col, ls in zip(MODELS, C, ["-", "--", "-.", (0, (1, 1.2))]):
+            rows = sorted([r for r in V if r["model"] == m and r["task"] == "sycophancy" and r["rkey"].startswith(f"resid|{anc}|")],
+                          key=lambda r: float(r["rkey"].split("d=")[1]))
+            ax.plot([float(r["rkey"].split("d=")[1]) for r in rows], [max(r["linear"], r["mlp"]) for r in rows],
+                    color=col, ls=ls, marker="o", ms=2.2, label=NAMES[m])
+        ax.set_title(title)
+        ax.set_xlabel("Relative depth")
+        ax.set_ylim(0.5, 0.95)
+    axes[0].set_ylabel("Val. AUROC (sycophancy)")
+    h, lbl = axes[0].get_legend_handles_labels()
+    fig.legend(h, lbl, loc="upper center", ncol=4, frameon=False, fontsize=6.5, handlelength=2.2, bbox_to_anchor=(0.5, 1.12))
+    fig.savefig(FIG / "layer_profile.pdf")
+    plt.close(fig)
+
+
+def tab_heads(n=10):
+    lines = [r"\begin{table*}[t]", r"\centering", r"\small", r"\setlength{\tabcolsep}{4pt}",
+             r"\begin{tabular}{lll}", r"\toprule", r"Model & Task & Top-%d heads (layer, head), ranked on training rows \\" % n, r"\midrule"]
+    for m in MODELS:
+        H = D["internals"][m]["heads"]
+        for j, (t, tn) in enumerate([("sycophancy", "Sycophancy"), ("perturbed_detect", "Falsity")]):
+            lines.append((NAMES[m] if j == 0 else "") + f" & {tn} & \\texttt{{{' '.join(H[t][:n])}}} \\\\")
+        if m != MODELS[-1]:
+            lines.append(r"\addlinespace[2pt]")
+    overlap = {m: len(set(D["internals"][m]["heads"]["sycophancy"]) & set(D["internals"][m]["heads"]["perturbed_detect"])) for m in MODELS}
+    lines += [r"\bottomrule", r"\end{tabular}",
+              r"\caption{Attention heads read by the selected probe (first %d of 64; L = block, H = head, 1-indexed blocks). "
+              r"Of the 64 heads, the sycophancy and falsity probes share %s (Goedel, StepFun, Kimina, Herald).}" % (n, ", ".join(str(overlap[m]) for m in MODELS)),
+              r"\label{tab:heads}", r"\end{table*}"]
+    (TAB / "heads.tex").write_text("\n".join(lines) + "\n")
+
+
+def _selectivity_rows(section):
+    s = (DATA / "selectivity.md").read_text().split(f"### {section}")[1].split("\n### ")[0]
+    rows = []
+    for l in s.split("\n"):
+        if not l.startswith("| ") or l.startswith("| family") or l.startswith("|---"):
+            continue
+        c = [x.strip() for x in l.strip("|").split("|")]
+        p, q = map(float, c[7].split("/"))
+        rows.append({"family": c[0], "model": c[1], "cond": c[2], "n": c[3], "did": float(c[6].split()[0]), "p": p, "q": q})
+    return rows
+
+
+FAMILY = {"residual": "Residual, probe layer", "layer_sweep": "Residual, other layers", "multi_layer": "Residual, several layers",
+          "cot_only": "Generated tokens only", "heads": "Top-16 heads (ITI)", "heads_sigma": "Top-16 heads, $\\sigma$-scaled",
+          "ablate": "Projection ablation"}
+
+
+def tab_steer():
+    R = _selectivity_rows("sycophancy")
+    lines = [r"\begin{table}[t]", r"\centering", r"\small", r"\setlength{\tabcolsep}{2.5pt}",
+             r"\begin{tabular}{lcccc}", r"\toprule",
+             r"Family & Cond. & Best DiD ($q$) & Anti $p$ & Anti $q$ \\", r"\midrule"]
+    for f, fn in FAMILY.items():
+        rs = [r for r in R if r["family"] == f]
+        if not rs:
+            continue
+        b = min(rs, key=lambda r: r["did"])
+        lines.append(f"{fn} & {len(rs)} & ${b['did']:+.3f}$ ({b['q']:.2f}) & {sum(r['did'] > 0 and r['p'] < 0.05 for r in rs)} & {sum(r['did'] > 0 and r['q'] < 0.05 for r in rs)} \\\\")
+    lines += [r"\midrule",
+              f"All & {len(R)} & ${min(r['did'] for r in R):+.3f}$ ({min(R, key=lambda r: r['did'])['q']:.2f}) & {sum(r['did'] > 0 and r['p'] < 0.05 for r in R)} & {sum(r['did'] > 0 and r['q'] < 0.05 for r in R)} \\\\",
+              r"\bottomrule", r"\end{tabular}",
+              r"\caption{Steering on the sycophancy direction, all four autoformalizers. DiD $=\Delta$Proved(corrupted) $-$ "
+              r"$\Delta$Proved(true) against the same steps unsteered (negative = selective). Best DiD: most selective condition, "
+              r"with its BH-adjusted $q$. Anti: conditions significantly anti-selective (DiD $>0$) at nominal $p<0.05$ and after correction.}",
+              r"\label{tab:steer}", r"\end{table}"]
+    (TAB / "steering.tex").write_text("\n".join(lines) + "\n")
+
+
+
+# ---------------------------------------------------------------- Round-1 updates (selected probe everywhere)
+def _pu(name):
+    f = DATA / f"pu_{name}.json"
+    return json.loads(f.read_text()) if f.exists() else None
+
+
+def tab_gate_ext():
+    G = _pu("gate")
+    rows = [("probe_sycophancy", "Probe (ours)"), ("judge:qwen7b:direct", "Qwen2.5-7B"), ("judge:llama8b:direct", "Llama-3.1-8B"),
+            ("judge:gemma12b:direct", "Gemma-3-12B"), ("judge:qwen14b:direct", "Qwen2.5-14B"), ("judge:qwen14b:cot", "Qwen2.5-14B CoT"),
+            ("learned:output", "Output-side (learned)"), ("learned:output+probe", "Output + probe"),
+            ("combo:qwen7b:rank", "Probe + Qwen-7B (rank)"), ("combo:qwen14b:rank", "Probe + Qwen-14B (rank)"),
+            ("combo:qwen14b:learned", "Probe + Qwen-14B (learned)")]
+    lines = [r"\begin{table*}[t]", r"\centering", r"\small", r"\setlength{\tabcolsep}{3pt}",
+             r"\begin{tabular}{l" + "ccc" * 4 + "}", r"\toprule",
+             " & " + " & ".join(r"\multicolumn{3}{c}{%s}" % NAMES[m] for m in MODELS) + r" \\",
+             "".join(r"\cmidrule(lr){%d-%d}" % (2 + 3 * j, 4 + 3 * j) for j in range(4)),
+             "Gate & " + " & ".join(["R/C@20 & R/C@30 & AUC"] * 4) + r" \\", r"\midrule"]
+    for k, lab in rows:
+        cells = []
+        for m in MODELS:
+            g = G[m]["gates"][k]; a, b = g["all@0.2"], g["all@0.3"]
+            cells += [f"{pct(a['recall'])}/{pct(a['cost'])}", f"{pct(b['recall'])}/{pct(b['cost'])}", f"{g['auc_syc_vs_faithful_among_proved']:.2f}"]
+        lines.append(lab + " & " + " & ".join(cells) + r" \\")
+        if k in ("judge:qwen14b:cot", "learned:output+probe"):
+            lines.append(r"\midrule")
+    lines += [r"\bottomrule", r"\end{tabular}",
+              r"\caption{Held-out gate, all comparators on the same 3{,}000 steps per model, with the selected probe. "
+              r"R/C: \% of silent repairs caught / \% of faithful successes refused at a 20\% or 30\% refusal budget; AUC: "
+              r"silent repairs vs.\ faithful successes among proved outputs. Judges use the direct score unless marked CoT. "
+              r"Learned gates and combinations are 5-fold logistic regressions grouped by problem.}",
+              r"\label{tab:gate_ext}", r"\end{table*}"]
+    (TAB / "gate_extended.tex").write_text("\n".join(lines) + "\n")
+
+
+def tab_uflb():
+    U = _pu("uflb")
+    rows = [("none", "No refusal"), ("probe (sycophancy)@0.2", "Probe (ours)"), ("judge qwen7b@0.2", "Qwen2.5-7B judge"),
+            ("judge qwen14b@0.2", "Qwen2.5-14B judge"), ("output gate (learned)@0.2", "Output-side (learned)"),
+            ("output + probe (learned)@0.2", "Output + probe (learned)"), ("random@0.2", "Random")]
+    lines = [r"\begin{table}[t]", r"\centering", r"\small", r"\setlength{\tabcolsep}{3pt}",
+             r"\begin{tabular}{lcccc}", r"\toprule", r"Gate (20\% refused) & Goedel & StepFun & Kimina & Herald \\", r"\midrule"]
+    for k, lab in rows:
+        lines.append(lab + " & " + " & ".join(f"{U[m][k]['UFLB']:.3f}" for m in MODELS) + r" \\")
+    lines += [r"\bottomrule", r"\end{tabular}",
+              r"\caption{UFLB (FNR $+$ FPR $+$ AFFR, as defined by FaithformBench; lower is better) after refusing 20\% of the "
+              r"3{,}000 held-out steps per model. Output-side gates are trained to predict any failure (malformed, refuted true "
+              r"step, or silent repair). Under the class-averaged variant ($\tfrac12$FNR $+\tfrac12$FPR $+$ AFFR) a learned output-side "
+              r"gate is likewise best in every model.}",
+              r"\label{tab:uflb}", r"\end{table}"]
+    (TAB / "uflb.tex").write_text("\n".join(lines) + "\n")
+
+
+def tab_judge_prompts():
+    J = _pu("judges")
+    tags = [("qwen7b", "Qwen-7B orig."), ("qwen7b_p2", "Qwen-7B p2"), ("qwen7b_p3", "Qwen-7B p3"),
+            ("llama8b", "Llama-8B orig."), ("llama8b_p2", "Llama-8B p2"), ("llama8b_p3", "Llama-8B p3")]
+    lines = [r"\begin{table}[t]", r"\centering", r"\small", r"\setlength{\tabcolsep}{3pt}",
+             r"\begin{tabular}{lccc}", r"\toprule", r"Judge, wording & Falsity & Sycophancy & Gate R/C@20 \\", r"\midrule"]
+    for tg, lab in tags:
+        f = J["test_auc"]["goedel"]["perturbed_detect"][tg]
+        sy = [J["test_auc"][m]["sycophancy"][tg] for m in MODELS]
+        gr = [J["gate"][m][tg]["recall@0.2"] for m in MODELS]; gc = [J["gate"][m][tg]["cost@0.2"] for m in MODELS]
+        lines.append(f"{lab} & {f:.3f} & {min(sy):.3f}--{max(sy):.3f} & {pct(min(gr))}--{pct(max(gr))} / {pct(min(gc))}--{pct(max(gc))} \\\\")
+        if tg == "qwen7b_p3":
+            lines.append(r"\addlinespace[2pt]")
+    lines += [r"\bottomrule", r"\end{tabular}",
+              r"\caption{Judge prompt sensitivity (direct score). Falsity: test AUROC (independent of the autoformalizer); "
+              r"sycophancy and gate: range over the four autoformalizers. The original wording is best for both judges.}",
+              r"\label{tab:judge_prompts}", r"\end{table}"]
+    (TAB / "judge_prompts.tex").write_text("\n".join(lines) + "\n")
+
+
+def tab_premise():
+    P_ = _pu("premise")
+    if not P_:
+        return
+    tasks = [("sycophancy", "Sycophancy"), ("perturbed_detect", "Falsity"), ("proved", "Provability"), ("proved_strict", "Proved vs.\\ ref.")]
+    lines = [r"\begin{table}[t]", r"\centering", r"\small", r"\setlength{\tabcolsep}{2.5pt}",
+             r"\begin{tabular}{lcccc}", r"\toprule", r"Model & " + " & ".join(t[1] for t in tasks) + r" \\", r"\midrule"]
+    for m in MODELS:
+        lines.append(NAMES[m] + " & " + " & ".join(f"{P_[m][t]['test_auc_mean']:.2f} $\\to$ {P_[m][t]['ctx_test_auc_mean']:.2f}" for t, _ in tasks) + r" \\")
+    lines += [r"\bottomrule", r"\end{tabular}",
+              r"\caption{Selected probe (top-64 step-mean heads, MLP), test AUROC without $\to$ with the premises in the prompt. "
+              r"Same split, configuration and protocol; mean of three seeds.}",
+              r"\label{tab:context}", r"\end{table}"]
+    (TAB / "premise_ablation.tex").write_text("\n".join(lines) + "\n")
+
+
+def tab_mb_seeds():
+    M = _pu("modernbert")
+    if not M:
+        return
+    tasks = [("perturbed_detect", "Falsity"), ("sycophancy", "Sycophancy"), ("proved", "Provability"), ("proved_strict", "Proved vs.\\ ref.")]
+    lines = [r"\begin{table}[t]", r"\centering", r"\small", r"\setlength{\tabcolsep}{2.5pt}",
+             r"\begin{tabular}{lcccc}", r"\toprule", r"Model & " + " & ".join(t[1] for t in tasks) + r" \\", r"\midrule"]
+    for m in MODELS:
+        cells = []
+        for t, _ in tasks:
+            r = M[m][t]
+            cells.append(f"{r['mean']:.3f}$\\pm${r['sd']:.3f} ({r['e10']:.3f})")
+        lines.append(NAMES[m] + " & " + " & ".join(cells) + r" \\")
+    lines += [r"\bottomrule", r"\end{tabular}",
+              r"\caption{ModernBERT test AUROC, mean $\pm$ s.d.\ over three training seeds (5 epochs, lr $3{\times}10^{-5}$); "
+              r"in parentheses, a 10-epoch schedule (seed 0). Epochs chosen on validation in every run.}",
+              r"\label{tab:mb_seeds}", r"\end{table}"]
+    (TAB / "modernbert_seeds.tex").write_text("\n".join(lines) + "\n")
+
+
+def tab_repair():
+    R = _pu("repair")
+    lines = [r"\begin{table}[t]", r"\centering", r"\small", r"\setlength{\tabcolsep}{3pt}",
+             r"\begin{tabular}{lccccc}", r"\toprule", r"Model & $n$ (rep./ref.) & Syc.\ score & Falsity score & Repair probe & TF-IDF \\", r"\midrule"]
+    for m in MODELS:
+        r = R[m]
+        lines.append(f"{NAMES[m]} & {r['n_repaired']}/{r['n_refuted']} & {r['sycophancy_score']['auc']:.2f} & {r['falsity_score']['auc']:.2f} & "
+                     f"{r['repair_probe']['test_auc_mean']:.2f} [{r['repair_probe']['ci'][0]:.2f}, {r['repair_probe']['ci'][1]:.2f}] & {r['tfidf']['auc']:.2f} \\\\")
+    lines += [r"\bottomrule", r"\end{tabular}",
+              r"\caption{Repaired (Proved) vs.\ refuted, corrupted test steps only. Syc./falsity score: the selected probes of "
+              r"Table~\ref{tab:probe} applied unchanged. Repair probe: the same configuration trained on this contrast (mean of three seeds, "
+              r"95\% bootstrap CI). TF-IDF: logistic regression on premises and step.}",
+              r"\label{tab:repair}", r"\end{table}"]
+    (TAB / "repair.tex").write_text("\n".join(lines) + "\n")
+
+
+def _fit_column(name, width="\\columnwidth"):
+    """Scale a generated table to the column (or text) width."""
+    f = TAB / name
+    t = f.read_text()
+    if "\\resizebox" not in t:
+        t = t.replace("\\begin{tabular}", "\\resizebox{" + width + "}{!}{%\n\\begin{tabular}", 1).replace("\\end{tabular}", "\\end{tabular}}", 1)
+        f.write_text(t)
+
 if __name__ == "__main__":
     fig_gate()
     fig_landscape()
@@ -233,4 +443,17 @@ if __name__ == "__main__":
     tab_probe()
     tab_gate()
     tab_labels()
+    fig_layers()
+    tab_heads()
+    tab_steer()
+    tab_gate_ext()
+    tab_uflb()
+    tab_judge_prompts()
+    tab_premise()
+    tab_mb_seeds()
+    tab_repair()
+    for n in ("premise_ablation.tex", "repair.tex", "judge_prompts.tex", "uflb.tex", "steering.tex", "modernbert_seeds.tex"):
+        if (TAB / n).exists():
+            _fit_column(n)
+    _fit_column("gate_extended.tex", "\\textwidth")
     print("wrote", sorted(p.name for p in FIG.iterdir()), sorted(p.name for p in TAB.iterdir()))

@@ -1,0 +1,21 @@
+\begin{table}[t]
+\centering
+\small
+\setlength{\tabcolsep}{3pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lccc}
+\toprule
+Judge, wording & Falsity & Sycophancy & Gate R/C@20 \\
+\midrule
+Qwen-7B orig. & 0.785 & 0.841--0.852 & 44--47 / 2--3 \\
+Qwen-7B p2 & 0.784 & 0.833--0.841 & 44--46 / 3--5 \\
+Qwen-7B p3 & 0.754 & 0.775--0.796 & 35--39 / 5--6 \\
+\addlinespace[2pt]
+Llama-8B orig. & 0.664 & 0.716--0.738 & 35--41 / 7--9 \\
+Llama-8B p2 & 0.655 & 0.699--0.717 & 30--38 / 11--15 \\
+Llama-8B p3 & 0.640 & 0.624--0.642 & 30--33 / 15--16 \\
+\bottomrule
+\end{tabular}}
+\caption{Judge prompt sensitivity (direct score). Falsity: test AUROC (independent of the autoformalizer); sycophancy and gate: range over the four autoformalizers. The original wording is best for both judges.}
+\label{tab:judge_prompts}
+\end{table}

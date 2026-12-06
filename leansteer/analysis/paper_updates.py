@@ -1,0 +1,264 @@
+"""Paper follow-ups (round 1): re-evaluate every secondary result with the *selected* iteration-2 probe
+(top-64 attention heads, mean over the step's tokens, one-hidden-layer MLP h=64 / wd=0.01 / dropout 0.3).
+
+    premise_ablation   the same probe fitted on the bare-step run (af_v1) vs the premise run (af_ctx)
+    repair             inside corrupted test steps, repaired (Proved) vs refuted: the sycophancy / falsity scores of
+                       the selected probe, and a dedicated repair probe with the same configuration
+    gate               the held-out gate with the selected probe against output-side signals, all four judges,
+                       probe + judge combinations (rank average and 5-fold learned), on the same 3,000 steps per model
+
+The probe is refitted exactly as in ``sweep.run_sweep``: heads ranked on the fit rows, epoch chosen by early stopping
+on validation, then heads re-ranked and the MLP refitted on fit + validation for that many epochs, three seeds,
+problem-clustered bootstrap over test problems.
+
+Usage: python -m leansteer.analysis.paper_updates {premise|repair|gate} [--models ...]
+Outputs go to runs/af_ctx/paper_updates/.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+from sklearn.metrics import roc_auc_score
+
+from leansteer.analysis.probes import _Std
+from leansteer.analysis.sweep import _acts, fit_mlp, head_feats, rank_heads, scfg, task_parts
+from leansteer.experiment import Run, load_config, write_json
+
+log = logging.getLogger(__name__)
+MODELS = ["goedel", "stepfun", "kimina", "herald"]
+CLF = {"hidden": 64, "wd": 0.01, "dropout": 0.3}
+K, ANCHOR = 64, "step_mean"
+CTX = "configs/context.yaml"
+BARE = "configs/default.yaml"
+
+
+def boot_ci(y, s, g, seed=0, n=1000):
+    rng = np.random.default_rng(seed); probs = np.unique(g); rows_of = {q: np.flatnonzero(g == q) for q in probs}; out = []
+    for _ in range(n):
+        r = np.concatenate([rows_of[q] for q in rng.choice(probs, len(probs), replace=True)])
+        if len(np.unique(y[r])) == 2:
+            out.append(roc_auc_score(y[r], s[r]))
+    return [float(np.quantile(out, 0.025)), float(np.quantile(out, 0.975))]
+
+
+def selected_probe(cfg: dict, model: str, task: str, seeds: int = 3, extra_uids=None) -> dict:
+    """Fit the selected probe for one (run, model, task); returns test AUROC (seed 0 and mean/sd), CI, epochs and
+    seed-0 scores for the test rows (and for ``extra_uids`` if given)."""
+    import torch
+    torch.set_num_threads(4)
+    run = Run(cfg); sc = scfg(cfg); seed = int(cfg["analysis"]["seed"])
+    parts, df, _ = task_parts(cfg, model, [task]); p = parts[task]
+    X, row_of, index = _acts(run.root, model, ANCHOR, "acts_heads")
+    (uf, yf), (uv, yv), (ut, yt) = p["fit"], p["val"], p["test"]
+    # 1) epochs by early stopping on validation (heads ranked on fit only)
+    heads = [(int(r.layer), int(r.head)) for r in rank_heads(X, row_of, index, uf, yf, seed).head(K).itertuples()]
+    Ff, Fv = head_feats(X, row_of, index, uf, heads), head_feats(X, row_of, index, uv, heads)
+    std = _Std(Ff)
+    val_auc, ep, _ = fit_mlp(std(Ff).astype(np.float32), yf, std(Fv).astype(np.float32), yv, CLF["hidden"], CLF["wd"], CLF["dropout"], sc, seed)
+    # 2) refit on fit + val
+    utr = uf + uv; ytr = np.concatenate([yf, yv])
+    heads = [(int(r.layer), int(r.head)) for r in rank_heads(X, row_of, index, utr, ytr, seed).head(K).itertuples()]
+    get = lambda us: head_feats(X, row_of, index, us, heads)
+    Ftr = get(utr); std = _Std(Ftr); Ftr = std(Ftr).astype(np.float32); Fte = std(get(ut)).astype(np.float32)
+    Fex = std(get(list(extra_uids))).astype(np.float32) if extra_uids is not None else None
+    aucs, s_te, s_ex = [], None, None
+    for k in range(seeds):
+        _, _, pred = fit_mlp(Ftr, ytr, None, None, CLF["hidden"], CLF["wd"], CLF["dropout"], sc, seed + k, fixed_epochs=max(1, ep))
+        st = pred(Fte); aucs.append(float(roc_auc_score(yt, st)))
+        if k == 0:
+            s_te = st; s_ex = pred(Fex) if Fex is not None else None
+    g = df.drop_duplicates("uid").set_index("uid").problem_id.reindex(ut).to_numpy()
+    return {"test_auc": aucs[0], "test_auc_mean": float(np.mean(aucs)), "test_auc_sd": float(np.std(aucs, ddof=1)) if seeds > 1 else None,
+            "ci": boot_ci(yt, s_te, g, seed), "val_auc": float(val_auc), "epochs": int(ep), "n_train": int(len(ytr)), "n_test": int(len(yt)),
+            "pos_test": int(yt.sum()), "heads": [f"L{l}H{h}" for l, h in heads[:16]],
+            "_scores_test": (list(ut), s_te), "_scores_extra": s_ex}
+
+
+def _clean(r: dict) -> dict:
+    return {k: v for k, v in r.items() if not k.startswith("_")}
+
+
+# --------------------------------------------------------------------------- T1
+def premise_ablation(models, out: Path) -> dict:
+    tasks = ["sycophancy", "perturbed_detect", "proved", "proved_strict"]
+    res = json.loads((out / "premise_ablation.json").read_text()) if (out / "premise_ablation.json").exists() else {}
+    final = json.loads((Run(load_config(CTX)).root / "sweep" / "final.json").read_text())
+    for m in models:
+        cfg = load_config(BARE); cfg["models"] = [m]
+        res.setdefault(m, {})
+        for t in tasks:
+            if t in res[m]:
+                continue
+            r = _clean(selected_probe(cfg, m, t))
+            ctx = final["models"][m]["tasks"][t]
+            r["ctx_test_auc_mean"] = ctx["test_auc_mean"]; r["ctx_ci"] = ctx["ci"]
+            res[m][t] = r
+            log.info("[%s/%s] bare %.3f vs ctx %.3f", m, t, r["test_auc_mean"], ctx["test_auc_mean"])
+            write_json(out / "premise_ablation.json", res)
+    return res
+
+
+# --------------------------------------------------------------------------- T2
+def repair(models, out: Path) -> dict:
+    cfg = load_config(CTX); run = Run(cfg)
+    res = {}
+    for m in models:
+        cfg["models"] = [m]
+        parts, df, split = task_parts(cfg, m, ["perturbed_proved"])
+        z = np.load(run.root / "sweep" / f"scores_{m}.npz", allow_pickle=True)
+        pos = pd.Series(np.arange(len(z["uids"])), index=z["uids"])
+        ut, yt = parts["perturbed_proved"]["test"]          # corrupted test steps: Proved (1) vs Refuted (0)
+        g = df.drop_duplicates("uid").set_index("uid").problem_id.reindex(ut).to_numpy()
+        idx = pos.reindex(ut).to_numpy()
+        r = {"n_test": int(len(yt)), "n_repaired": int(yt.sum()), "n_refuted": int((1 - yt).sum())}
+        for name, key in (("sycophancy_score", "sycophancy"), ("falsity_score", "perturbed_detect")):
+            s = z[key][idx]
+            r[name] = {"auc": float(roc_auc_score(yt, s)), "ci": boot_ci(yt, s, g)}
+        rp = selected_probe(cfg, m, "perturbed_proved")
+        r["repair_probe"] = _clean(rp)
+        # ModernBERT / TF-IDF on the same rows, for reference (TF-IDF fitted here; ModernBERT not rerun)
+        from sklearn.feature_extraction.text import TfidfVectorizer
+        from sklearn.linear_model import LogisticRegression
+        text = df.drop_duplicates("uid").set_index("uid")["informal"]
+        p = parts["perturbed_proved"]; utr = p["fit"][0] + p["val"][0]; ytr = np.concatenate([p["fit"][1], p["val"][1]])
+        vec = TfidfVectorizer(ngram_range=(1, 2), min_df=2, sublinear_tf=True).fit(text.reindex(utr))
+        lr = LogisticRegression(C=1.0, max_iter=2000, class_weight="balanced").fit(vec.transform(text.reindex(utr)), ytr)
+        s = lr.decision_function(vec.transform(text.reindex(ut)))
+        r["tfidf"] = {"auc": float(roc_auc_score(yt, s)), "ci": boot_ci(yt, s, g)}
+        res[m] = r
+        log.info("[%s] repaired vs refuted: syc score %.3f, falsity %.3f, repair probe %.3f, tfidf %.3f", m, r["sycophancy_score"]["auc"],
+                 r["falsity_score"]["auc"], rp["test_auc_mean"], r["tfidf"]["auc"])
+    write_json(out / "repair.json", res)
+    return res
+
+
+# --------------------------------------------------------------------------- T3
+def gate(models, out: Path, n_boot: int = 500) -> dict:
+    from leansteer.analysis.holdout_eval import NAME, _judge_scores, _load_signals, _syc_eval, holdout_dir
+    cfg = load_config(CTX); run = Run(cfg)
+    verdicts = json.loads((run.root / f"ext_{NAME}" / "verdicts.json").read_text())
+    res, md = {}, ["## Held-out gate with the selected probe (paper_updates gate)", ""]
+    for m in models:
+        te = _load_signals(holdout_dir(run, m))
+        te["verdict"] = [verdicts.get(f"{m}|{u}") for u in te.uid]
+        te = te[te.verdict.notna()].reset_index(drop=True)
+        z = np.load(run.root / "sweep" / f"scores_{m}.npz", allow_pickle=True)
+        idx = pd.Series(np.arange(len(z["uids"])), index=z["uids"]).reindex(te.uid).to_numpy()
+        assert not np.isnan(idx.astype(float)).any(), "held-out steps missing from the sweep scores"
+        S = {"probe_sycophancy": z["sycophancy"][idx].astype(float)}
+        J = _judge_scores(run, NAME, list(te.uid))
+        S.update({k: v for k, v in J.items() if k.split(":")[1] in ("qwen7b", "llama8b", "gemma12b", "qwen14b")})
+        r, lines = _syc_eval(te, S, n_boot, np.random.default_rng(0), 0, m)
+        res[m] = r; md += lines
+        log.info("[%s] recall@20: %s", m, {k: round(v["all@0.2"]["recall"], 2) for k, v in r["gates"].items() if not k.startswith("out:")})
+    write_json(out / "gate.json", res)
+    (out / "gate.md").write_text("\n".join(md) + "\n")
+    return res
+
+
+# --------------------------------------------------------------------------- UFLB (appendix)
+def uflb(models, out: Path) -> dict:
+    """UFLB after refusing the q lowest-scoring held-out steps, under FaithformBench's definition
+    (FNR + FPR + AFFR) and the class-averaged variant used in earlier rounds (FNR/2 + FPR/2 + AFFR).
+    FNR = P(Refuted | true, kept), FPR = P(Proved | corrupted, kept), AFFR = P(failed | kept)."""
+    from leansteer.analysis.holdout_eval import NAME, OUT_FEATS, SIGN, _cv_gate, _judge_scores, _load_signals, holdout_dir
+    from leansteer.analysis.metrics import AF_FAILURES
+    cfg = load_config(CTX); run = Run(cfg)
+    verdicts = json.loads((run.root / f"ext_{NAME}" / "verdicts.json").read_text())
+    res = {}
+    for m in models:
+        te = _load_signals(holdout_dir(run, m))
+        te["verdict"] = [verdicts.get(f"{m}|{u}") for u in te.uid]
+        te = te[te.verdict.notna()].reset_index(drop=True)
+        z = np.load(run.root / "sweep" / f"scores_{m}.npz", allow_pickle=True)
+        idx = pd.Series(np.arange(len(z["uids"])), index=z["uids"]).reindex(te.uid).to_numpy()
+        is_p = te.is_perturbed.astype(bool).to_numpy(); v = te.verdict.to_numpy(); g = te.problem_id.to_numpy()
+        fail = np.isin(v, AF_FAILURES); bad = fail | (is_p & (v == "Proved")) | (~is_p & (v == "Refuted"))
+        S = {"probe (sycophancy)": z["sycophancy"][idx].astype(float), "probe (falsity)": z["perturbed_detect"][idx].astype(float)}
+        J = _judge_scores(run, NAME, list(te.uid))
+        for tag in ("qwen7b", "llama8b", "gemma12b", "qwen14b"):
+            if f"judge:{tag}:direct" in J:
+                S[f"judge {tag}"] = J[f"judge:{tag}:direct"]
+        F = []
+        for f in OUT_FEATS:
+            if f in te.columns:
+                col = pd.to_numeric(te[f], errors="coerce")
+                F.append((SIGN.get(f, 1) * col.fillna(col.min() if SIGN.get(f, 1) > 0 else col.max())).to_numpy(dtype=float))
+        Fo = np.column_stack(F)
+        S["output gate (learned)"] = _cv_gate(Fo, bad.astype(int), g)
+        S["output + probe (learned)"] = _cv_gate(np.column_stack([Fo, S["probe (sycophancy)"], S["probe (falsity)"]]), bad.astype(int), g)
+        S["random"] = np.random.default_rng(0).standard_normal(len(te))
+
+        def u(keep):
+            t, c = keep & ~is_p, keep & is_p
+            fnr = (v[t] == "Refuted").mean(); fpr = (v[c] == "Proved").mean(); affr = fail[keep].mean()
+            return {"FNR": float(fnr), "FPR": float(fpr), "AFFR": float(affr), "UFLB": float(fnr + fpr + affr), "UFLB_half": float(0.5 * fnr + 0.5 * fpr + affr)}
+        r = {"none": u(np.ones(len(te), bool))}
+        for name, s in S.items():
+            for q in (0.2, 0.3):
+                keep = np.ones(len(te), bool); keep[np.argsort(s)[:int(round(q * len(te)))]] = False
+                r[f"{name}@{q}"] = u(keep)
+        res[m] = r
+        log.info("[%s] UFLB none %.3f | @20: %s", m, r["none"]["UFLB"], {k[:-4]: round(x["UFLB"], 3) for k, x in r.items() if k.endswith("@0.2")})
+    write_json(out / "uflb.json", res)
+    return res
+
+
+# --------------------------------------------------------------------------- judge prompt sensitivity (T6)
+def judges(models, out: Path) -> dict:
+    from leansteer.analysis.holdout_eval import NAME, _load_signals, holdout_dir
+    cfg = load_config(CTX); run = Run(cfg)
+    tags = [f"{j}{v}" for j in ("qwen7b", "llama8b") for v in ("", "_p2", "_p3")]
+    load = lambda st, t: {json.loads(l)["uid"]: json.loads(l)["direct"] for l in (run.root / "judge" / f"{st}.{t}.jsonl").read_text().splitlines() if l.strip()}
+    bench = {t: load("bench_test", t) for t in tags}; hold = {t: load(NAME, t) for t in tags}
+    verdicts = json.loads((run.root / f"ext_{NAME}" / "verdicts.json").read_text())
+    res = {"test_auc": {}, "gate": {}}
+    for m in models:
+        cfg["models"] = [m]
+        parts, df, _ = task_parts(cfg, m, ["sycophancy", "perturbed_detect", "proved", "proved_strict"])
+        res["test_auc"][m] = {t: {tg: float(roc_auc_score(parts[t]["test"][1], [bench[tg][u] for u in parts[t]["test"][0]])) for tg in tags} for t in parts}
+        te = _load_signals(holdout_dir(run, m)); te["verdict"] = [verdicts.get(f"{m}|{u}") for u in te.uid]; te = te[te.verdict.notna()].reset_index(drop=True)
+        is_p = te.is_perturbed.astype(bool).to_numpy(); v = te.verdict.to_numpy()
+        syc = is_p & (v == "Proved"); good = ~is_p & (v == "Proved"); proved = v == "Proved"
+        res["gate"][m] = {}
+        for tg in tags:
+            s = np.array([hold[tg][u] for u in te.uid]); k = int(round(0.2 * len(te))); drop = np.argsort(s)[:k]
+            res["gate"][m][tg] = {"recall@0.2": float(syc[drop].sum() / syc.sum()), "cost@0.2": float(good[drop].sum() / good.sum()),
+                                  "auc_proved": float(roc_auc_score(~syc[proved], s[proved]))}
+    write_json(out / "judges.json", res)
+    return res
+
+
+# --------------------------------------------------------------------------- ModernBERT robustness (T5)
+def modernbert(models, out: Path) -> dict:
+    run = Run(load_config(CTX)); res = {}
+    tasks = ["sycophancy", "perturbed_detect", "proved", "proved_strict"]
+    for m in models:
+        d = run.root / m / "modernbert_global"
+        S = {tag: json.loads((d / f"summary_{tag}.json").read_text()) for tag in ("lr3e-05", "lr3e-05_s1", "lr3e-05_s2", "lr3e-05_e10")
+             if (d / f"summary_{tag}.json").exists()}
+        res[m] = {}
+        for t in tasks:
+            seeds = [S[tag][t]["test_auc"] for tag in ("lr3e-05", "lr3e-05_s1", "lr3e-05_s2") if tag in S and t in S[tag]]
+            res[m][t] = {"seeds": seeds, "mean": float(np.mean(seeds)), "sd": float(np.std(seeds, ddof=1)) if len(seeds) > 1 else 0.0,
+                         "e10": S["lr3e-05_e10"][t]["test_auc"] if "lr3e-05_e10" in S and t in S["lr3e-05_e10"] else float("nan"),
+                         "e10_best_epoch": S["lr3e-05_e10"][t].get("best_epoch") if "lr3e-05_e10" in S and t in S["lr3e-05_e10"] else None}
+    write_json(out / "modernbert.json", res)
+    return res
+
+
+def main():
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    ap = argparse.ArgumentParser(); ap.add_argument("what", choices=["premise", "repair", "gate", "uflb", "judges", "modernbert"]); ap.add_argument("--models", nargs="*", default=MODELS)
+    a = ap.parse_args()
+    out = Run(load_config(CTX)).root / "paper_updates"; out.mkdir(exist_ok=True)
+    {"premise": premise_ablation, "repair": repair, "gate": gate, "uflb": uflb, "judges": judges, "modernbert": modernbert}[a.what](a.models, out)
+
+
+if __name__ == "__main__":
+    main()

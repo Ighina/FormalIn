@@ -140,6 +140,13 @@ def run_modernbert_global(cfg: dict, model: str, tasks: Optional[list] = None) -
     text = df.drop_duplicates("uid").set_index("uid")["informal" if use_context(cfg) else "step_content"]
     test_uids = df.uid[df.problem_id.map(split) == "test"].drop_duplicates().tolist()
     tag = f"lr{float(mb['lr']):g}"
+    # Robustness reruns: a training seed (``modernbert.seed``) separate from the split seed, and a longer schedule.
+    # The default (seed = analysis.seed, 5 epochs) keeps the original tag so earlier results are reused.
+    mb_seed = int(mb.get("seed", cfg["analysis"]["seed"]))
+    if mb_seed != int(cfg["analysis"]["seed"]):
+        tag += f"_s{mb_seed}"
+    if int(mb["epochs"]) != 5:
+        tag += f"_e{int(mb['epochs'])}"
     out_dir = run.model_dir(model) / "modernbert_global"; out_dir.mkdir(exist_ok=True)
     sp = out_dir / f"summary_{tag}.json"
     summary = json.loads(sp.read_text()) if sp.exists() else {}
@@ -149,7 +156,7 @@ def run_modernbert_global(cfg: dict, model: str, tasks: Optional[list] = None) -
         (uf, yf), (uv, yv), (ut, yt) = parts[task]["fit"], parts[task]["val"], parts[task]["test"]
         log.info("[%s/%s] ModernBERT global split (%s): fit %d val %d test %d", model, task, tag, len(uf), len(uv), len(ut))
         r = train_eval(text.reindex(uf).tolist(), yf.tolist(), text.reindex(uv).tolist(), yv.tolist(), text.reindex(ut).tolist(), yt.tolist(),
-                       mb, device, int(cfg["analysis"]["seed"]), extra_text=text.reindex(test_uids).tolist())
+                       mb, device, mb_seed, extra_text=text.reindex(test_uids).tolist())
         np.savez(out_dir / f"scores_{task}_{tag}.npz", uids=np.array(test_uids), scores=r.pop("extra_scores").astype(np.float32))
         r.pop("test_scores")
         summary[task] = {"n_fit": len(uf), "n_val": len(uv), "n_test": len(ut), "lr": float(mb["lr"]), "epochs": int(mb["epochs"]), **r}

@@ -1,0 +1,24 @@
+\begin{table*}[t]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lll}
+\toprule
+Model & Task & Top-10 heads (layer, head), ranked on training rows \\
+\midrule
+Goedel & Sycophancy & \texttt{L21H1 L23H12 L24H25 L29H31 L23H26 L22H3 L22H19 L23H15 L36H15 L28H13} \\
+ & Falsity & \texttt{L23H12 L36H15 L29H31 L24H25 L21H1 L36H18 L36H16 L36H7 L29H30 L28H13} \\
+\addlinespace[2pt]
+StepFun & Sycophancy & \texttt{L19H4 L19H0 L28H8 L27H8 L28H7 L19H7 L19H25 L17H26 L28H10 L19H17} \\
+ & Falsity & \texttt{L28H7 L28H10 L28H8 L28H12 L28H13 L28H11 L27H8 L19H4 L19H0 L19H17} \\
+\addlinespace[2pt]
+Kimina & Sycophancy & \texttt{L28H13 L28H12 L28H10 L28H7 L28H11 L19H25 L26H2 L19H17 L27H11 L19H0} \\
+ & Falsity & \texttt{L28H12 L28H13 L28H10 L28H11 L27H8 L28H7 L26H2 L19H25 L26H14 L27H11} \\
+\addlinespace[2pt]
+Herald & Sycophancy & \texttt{L16H7 L28H9 L30H17 L28H24 L29H29 L28H18 L27H23 L24H1 L15H8 L29H3} \\
+ & Falsity & \texttt{L16H7 L28H9 L30H25 L29H3 L27H23 L28H18 L30H17 L15H8 L24H1 L30H11} \\
+\bottomrule
+\end{tabular}
+\caption{Attention heads read by the selected probe (first 10 of 64; L = block, H = head, 1-indexed blocks). Of the 64 heads, the sycophancy and falsity probes share 36, 36, 38, 40 (Goedel, StepFun, Kimina, Herald).}
+\label{tab:heads}
+\end{table*}

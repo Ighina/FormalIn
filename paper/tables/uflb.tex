@@ -1,0 +1,21 @@
+\begin{table}[t]
+\centering
+\small
+\setlength{\tabcolsep}{3pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lcccc}
+\toprule
+Gate (20\% refused) & Goedel & StepFun & Kimina & Herald \\
+\midrule
+No refusal & 0.323 & 0.383 & 0.457 & 0.508 \\
+Probe (ours) & 0.295 & 0.370 & 0.423 & 0.490 \\
+Qwen2.5-7B judge & 0.291 & 0.370 & 0.432 & 0.480 \\
+Qwen2.5-14B judge & 0.306 & 0.366 & 0.442 & 0.487 \\
+Output-side (learned) & 0.251 & 0.345 & 0.421 & 0.457 \\
+Output + probe (learned) & 0.245 & 0.341 & 0.424 & 0.456 \\
+Random & 0.319 & 0.384 & 0.450 & 0.515 \\
+\bottomrule
+\end{tabular}}
+\caption{UFLB (FNR $+$ FPR $+$ AFFR, as defined by FaithformBench; lower is better) after refusing 20\% of the 3{,}000 held-out steps per model. Output-side gates are trained to predict any failure (malformed, refuted true step, or silent repair). Under the class-averaged variant ($\tfrac12$FNR $+\tfrac12$FPR $+$ AFFR) a learned output-side gate is likewise best in every model.}
+\label{tab:uflb}
+\end{table}
