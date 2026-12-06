@@ -123,7 +123,7 @@ def evaluate(cfg: dict) -> dict:
     return {k: {t: round(x["auroc"], 3) for t, x in v.items()} for k, v in out.items()}
 
 
-def probe_vs_judge(cfg: dict, n_boot: int = 1000) -> dict:
+def probe_vs_judge(cfg: dict, n_boot: int = 1000, extras_dir: str = "extras", models=("goedel", "kimina", "herald", "stepfun")) -> dict:
     """Selected probe minus each judge on identical test rows; 95% interval from resampling test problems."""
     from sklearn.metrics import roc_auc_score
     from flp.probes import experiments, frame
@@ -135,8 +135,8 @@ def probe_vs_judge(cfg: dict, n_boot: int = 1000) -> dict:
         tag, mode = p.stem.split(".")
         sc = {json.loads(l)["key"]: json.loads(l)[mode] for l in p.read_text().splitlines()}
         judges[f"{tag}:{mode}"] = np.array([-sc.get(k, np.nan) for k in df.key])
-    for m in ("goedel", "kimina", "herald", "stepfun"):
-        zp = R / "extras" / f"scores_{m}.npz"
+    for m in models:
+        zp = R / extras_dir / f"scores_{m}.npz"
         if not zp.exists():
             continue
         z = np.load(zp)
@@ -152,5 +152,5 @@ def probe_vs_judge(cfg: dict, n_boot: int = 1000) -> dict:
                 d = np.array([roc_auc_score(y[b], s[b]) - roc_auc_score(y[b], jj[b]) for b in boots])
                 out.setdefault(m, {}).setdefault(t, {})[j] = {"probe": float(roc_auc_score(y, s)), "judge": float(roc_auc_score(y, jj)), "diff": float(roc_auc_score(y, s) - roc_auc_score(y, jj)),
                                                              "ci": [float(np.quantile(d, 0.025)), float(np.quantile(d, 0.975))]}
-    (R / "judges" / "probe_vs_judge.json").write_text(json.dumps(out, indent=1))
+    (R / "judges" / ("probe_vs_judge.json" if extras_dir == "extras" else f"probe_vs_judge_{extras_dir}.json")).write_text(json.dumps(out, indent=1))
     return {m: {t: {j: f"{v['probe']:.3f} vs {v['judge']:.3f}: {v['diff']:+.3f} [{v['ci'][0]:+.3f}, {v['ci'][1]:+.3f}]" for j, v in x.items()} for t, x in r.items()} for m, r in out.items()}

@@ -33,8 +33,11 @@ TASKS = ["B1", "V1", "V6", "V4", "A_T1", "A_T2", "A_T3", "A_T4"]
 MODELS = ["goedel", "kimina", "herald", "stepfun"]
 
 
+EXTRAS_DIR = "extras"          # flp.poscontrols switches this to rerun the controls at another read position
+
+
 def _setup(cfg):
-    R = root(cfg); df = frame(cfg); out = R / "extras"; out.mkdir(exist_ok=True)
+    R = root(cfg); df = frame(cfg); out = R / EXTRAS_DIR; out.mkdir(exist_ok=True)
     sw = json.loads((R / "sweep" / "sweep.json").read_text())
     return R, df, out, sw
 
@@ -180,7 +183,7 @@ def overlap(cfg: dict) -> dict:
 
 
 # ---------------------------------------------------------------------------------------------------- control B
-def control_b(cfg: dict) -> dict:
+def control_b(cfg: dict, models: Optional[List[str]] = None) -> dict:
     R, df, out, sw = _setup(cfg)
     Xs = surface(df); feat_names = ["chars", "tokens", "numerals", "operators", "identifiers", "parentheses", "logical", "minus"]
     groups = df.example_id.to_numpy(); B = int(cfg["evaluation"]["bootstrap"])
@@ -190,7 +193,10 @@ def control_b(cfg: dict) -> dict:
         e = e_all[t]; idx = e["test"]; y = (e["y"][idx] == 0).astype(int)
         res["surface_means"][t] = {n: {"faithful": float(Xs[idx][y == 0, i].mean()), "unfaithful": float(Xs[idx][y == 1, i].mean()),
                                        "auroc_alone": _auc(y, Xs[idx][:, i])} for i, n in enumerate(feat_names)}
-    for m in MODELS:
+    cbp = out / "control_b.json"
+    if cbp.exists() and models:
+        res["models"] = json.loads(cbp.read_text()).get("models", {})
+    for m in models or MODELS:
         if not (out / f"scores_{m}.npz").exists():
             continue
         S = _load_scores(out, m); r = {}

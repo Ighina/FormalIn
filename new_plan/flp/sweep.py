@@ -184,6 +184,8 @@ def lean_only_control(cfg: dict, models: Optional[List[str]] = None) -> dict:
             X, meta = F.get(lo, tr, y[tr])
             v, pred, _ = fit_score(clf, X[tr], y[tr], X[va], y[va], seed); s = pred(X[te])
             r_["lean_only_own_heads"] = {"auroc": float(roc_auc_score(y[te], s)), "auroc_ci": _boot(1 - y[te], s, groups[te], int(cfg["evaluation"]["bootstrap"]), 0), "val_auroc": v, "heads": meta["heads"][:16]}
+            if model not in sl["results"]:                 # an encoder outside the sweep (e.g. qwen3_14b): own-heads control only
+                r_["pair"] = None; out[model][task] = r_; continue
             pair_heads = sl["results"][model][task]["meta"]["heads"]
             Z = F.head_block("lean_only_final"); top = [(int(h[1:].split("H")[0]) - 1, int(h.split("H")[1])) for h in pair_heads]
             X2 = np.concatenate([Z[:, l, h] for l, h in top], axis=1)
@@ -191,7 +193,9 @@ def lean_only_control(cfg: dict, models: Optional[List[str]] = None) -> dict:
             r_["lean_only_pair_heads"] = {"auroc": float(roc_auc_score(y[te], s2)), "auroc_ci": _boot(1 - y[te], s2, groups[te], int(cfg["evaluation"]["bootstrap"]), 0), "val_auroc": v2}
             r_["pair"] = {k: sl["results"][model][task][k] for k in ("auroc", "auroc_ci")}
             out[model][task] = r_
-        log.info("[lean-only control/%s] %s", model, {t: (round(x["pair"]["auroc"], 3), round(x["lean_only_own_heads"]["auroc"], 3)) for t, x in out[model].items()})
+        log.info("[lean-only control/%s] %s", model, {t: round(x["lean_only_own_heads"]["auroc"], 3) for t, x in out[model].items()})
         del F
-    (R / "sweep" / "lean_only_control.json").write_text(json.dumps(out, indent=1, default=float))
-    return {m: {t: {k: round(v["auroc"], 3) for k, v in x.items()} for t, x in r.items()} for m, r in out.items()}
+    p_ = R / "sweep" / "lean_only_control.json"
+    prev = json.loads(p_.read_text()) if p_.exists() else {}
+    p_.write_text(json.dumps({**prev, **out}, indent=1, default=float))
+    return {m: {t: {k: round(v["auroc"], 3) for k, v in x.items() if v} for t, x in r.items()} for m, r in out.items()}

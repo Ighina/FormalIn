@@ -58,6 +58,11 @@ def experiments(df: pd.DataFrame, seeds: List[int]) -> List[dict]:
     for t in CATS:
         m = orig | (neg & (df.taxonomy == t))
         add(f"A_{t}", "taxonomy_specific", m & S["train"], m & S["validation"], m & S["test"], taxonomy=t)
+        # problem-matched (2026-12-06): faithful side restricted to the originals of problems that contributed an edit
+        # of this category, so that "which problems have such edits" cannot be learned from the informal text
+        probs = set(df.example_id[neg & (df.taxonomy == t)])
+        mm = (orig & df.example_id.isin(probs)) | (neg & (df.taxonomy == t))
+        add(f"M_{t}", "taxonomy_specific_matched", mm & S["train"], mm & S["validation"], mm & S["test"], taxonomy=t)
     for seed in seeds:
         rng = np.random.default_rng(seed)
         ntr = neg & S["train"]

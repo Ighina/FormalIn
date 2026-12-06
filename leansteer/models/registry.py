@@ -74,6 +74,17 @@ MODELS: Dict[str, ModelSpec] = {
             "{step}"
             f"\n\nYour code should start with:\n```Lean4\n{STEPFUN_HEADER}\n```\n"),
         assistant_prefix="<think>", thinking=True),
+    # a general model, not an autoformalizer: used by FormalIn2 to test whether a specialist encoder is needed
+    # (only its activations are read; the template below is never used for generation there)
+    "qwen3_14b": ModelSpec(
+        key="qwen3_14b", hf_id="Qwen/Qwen3-14B", system_prompt=None,
+        user_template="Formalize the following statement in Lean 4.\n\n{step}"),
+    "qwen7b_general": ModelSpec(
+        key="qwen7b_general", hf_id="Qwen/Qwen2.5-7B-Instruct", system_prompt=None,
+        user_template="Formalize the following statement in Lean 4.\n\n{step}"),
+    "llama8b_general": ModelSpec(
+        key="llama8b_general", hf_id="meta-llama/Llama-3.1-8B-Instruct", system_prompt=None,
+        user_template="Formalize the following statement in Lean 4.\n\n{step}"),
 }
 
 
