@@ -86,7 +86,7 @@ def call_claude(prompt: str, model: Optional[str], timeout: int) -> Tuple[str, f
     if model:
         cmd += ["--model", model]
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, cwd="/tmp")
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, cwd="/tmp", stdin=subprocess.DEVNULL)
         j = json.loads(r.stdout)
         return j.get("result") or "", float(j.get("total_cost_usd") or 0.0)
     except Exception as e:                                     # timeout, bad JSON, CLI error: a failed attempt, not a crash
@@ -118,7 +118,7 @@ def solve(goal: dict, cfg: dict) -> dict:
             target = "B" if (goal["decide"] and re.search(r"TARGET:\s*B", reply)) else "A"
             body = extract_body(reply)
             if body is None:
-                out["rounds"].append({"attempt": attempt, "round": rnd, "status": "no_proof_in_reply"}); break
+                out["rounds"].append({"attempt": attempt, "round": rnd, "status": "call_failed" if reply.startswith("__error__") or cost == 0 else "no_proof_in_reply", "reply_head": reply[:120]}); break
             ours = (sig if target == "A" else neg)
             ok, why = guard.check(ours + " := by sorry", "\n".join(_BLOCK.findall(reply)), body)
             if not ok:
