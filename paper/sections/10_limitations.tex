@@ -10,7 +10,7 @@ The main results rest on FaithformBench-AF, whose errors were planted by a singl
 The probe configuration was chosen on validation with the test set untouched. However, the sweep and the change of gate metric from UFLB to recall at a budget came after earlier rounds of analysis on the same benchmark. We disclose the metric change and report UFLB in Appendix~\ref{app:uflb}.
 
 \paragraph{Baselines.}
-ModernBERT was repeated with three training seeds and a longer schedule, and the size-matched judges with three prompt wordings (Appendix~\ref{app:judges}); the larger judges were run with one wording. Larger text encoders, prompt ensembles or fine-tuned judges might narrow the gap.
+ModernBERT was repeated with three training seeds and a longer schedule, and the size-matched judges with three prompt wordings (Appendix~\ref{app:judges}); the larger judges were run with one wording. Validation picked late epochs in the 10-epoch runs, so longer training, larger text encoders, prompt ensembles or fine-tuned judges might narrow the gap further.
 
 \paragraph{Scope of the negative results.}
 We tested additive and projection interventions only. Learned interventions (e.g.\ ReFT~\citep{wu2024reft}) or decoding-time methods might succeed where these fail. Patching does not explain what triggers a repair.

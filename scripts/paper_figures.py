@@ -437,6 +437,36 @@ def _fit_column(name, width="\\columnwidth"):
         t = t.replace("\\begin{tabular}", "\\resizebox{" + width + "}{!}{%\n\\begin{tabular}", 1).replace("\\end{tabular}", "\\end{tabular}}", 1)
         f.write_text(t)
 
+
+BACKBONES = {"goedel": "Qwen3-8B", "stepfun": "R1-Distill-Qwen-7B", "kimina": "Qwen2.5-Coder-7B-Inst.", "herald": "DS-Prover-V1.5-Base"}
+
+
+def tab_backbone():
+    B, G = _pu("backbone"), _pu("backbone_gate")
+    if not B or not G:
+        return
+    tasks = [("perturbed_detect", "Falsity"), ("sycophancy", "Sycophancy"), ("proved", "Provab."), ("proved_strict", "Prov.\\ vs.\\ ref.")]
+    lines = [r"\begin{table*}[t]", r"\centering", r"\small", r"\setlength{\tabcolsep}{3pt}",
+             r"\begin{tabular}{ll" + "c" * len(tasks) + "cc}", r"\toprule",
+             r"Autoformalizer & Backbone & " + " & ".join(t[1] for t in tasks) + r" & Gate R@20 & Gate R@30 \\", r"\midrule"]
+    for m in MODELS:
+        cells = []
+        for t, _ in tasks:
+            r = B[m][t]
+            cells.append(f"{r['finetuned']['test_auc_mean']:.3f} / {r['backbone']['test_auc_mean']:.3f}")
+        g = G[m]
+        for q in ("0.2", "0.3"):
+            cells.append(f"{pct(g['probe_sycophancy']['all@' + q]['recall'])} / {pct(g['probe_backbone']['all@' + q]['recall'])}")
+        lines.append(f"{NAMES[m]} & {BACKBONES[m]} & " + " & ".join(cells) + r" \\")
+    lines += [r"\bottomrule", r"\end{tabular}",
+              r"\caption{Fine-tuned autoformalizer / its backbone. The selected probe (top-64 step-mean heads, MLP) is fitted "
+              r"identically on both, with the autoformalizer's prompt and tokenizer and its own labels; only the weights differ. "
+              r"Test AUROC, mean of three seeds. Gate: \% of silent repairs caught at a 20\% / 30\% refusal budget on the "
+              r"3{,}000 held-out steps (seed-0 probes); no fine-tuned vs.\ backbone recall difference is significant "
+              r"(problem-level bootstrap).}",
+              r"\label{tab:backbone}", r"\end{table*}"]
+    (TAB / "backbone.tex").write_text("\n".join(lines) + "\n")
+
 if __name__ == "__main__":
     fig_gate()
     fig_landscape()
@@ -453,8 +483,11 @@ if __name__ == "__main__":
     tab_premise()
     tab_mb_seeds()
     tab_repair()
+    tab_backbone()
     for n in ("premise_ablation.tex", "repair.tex", "judge_prompts.tex", "uflb.tex", "steering.tex", "modernbert_seeds.tex"):
         if (TAB / n).exists():
             _fit_column(n)
     _fit_column("gate_extended.tex", "\\textwidth")
+    if (TAB / "backbone.tex").exists():
+        _fit_column("backbone.tex", "\\textwidth")
     print("wrote", sorted(p.name for p in FIG.iterdir()), sorted(p.name for p in TAB.iterdir()))

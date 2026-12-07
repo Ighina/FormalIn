@@ -42,14 +42,15 @@ See `../sycophancy_paper_updates_1.md` for what round 1 ran and changed.
 | Table 1 (labels), Table 2 (probe), Table 3 + Fig. 2 (gate), Fig. 1 (sweep) | all | `scripts/paper_data/formalin_data.json` (iteration-2 probe; post split-leak fix) |
 | Fig. 3, §7 | patching fractions | `scripts/paper_data/patch_results.json`, `runs/af_ctx/report/patch.md` |
 | §4 premise ablation, App. B | bare vs ctx (selected probe) | `scripts/paper_data/pu_premise.json` |
-| §4 falsity-not-repair, App. C | 0.52-0.59 (repaired scored more false), 0.60-0.73 | `scripts/paper_data/pu_repair.json` |
-| §5 output gate, larger judges, combos; App. D | | `scripts/paper_data/pu_gate.json` |
-| App. D judge prompt sensitivity | | `scripts/paper_data/pu_judges.json` |
-| App. D ModernBERT seeds | | `scripts/paper_data/pu_modernbert.json` |
-| §6, App. F | 106 conditions, q = 0.27, 16/11 anti-selective, TC 0.07 -> 0.57 | `runs/af_ctx/report/selectivity.md`, README §3 |
-| §8, App. H | transfer | `runs/af_ctx/report/summary.md`, `verif.md`, `tracer_audit.md`, Evidence Map |
-| App. E | UFLB (both definitions, 3,000 steps) | `scripts/paper_data/pu_uflb.json` |
-| App. G | prover relabel | `runs/af_ctx/report/summary.md` |
+| §4 falsity-not-repair, App. D | 0.52-0.59 (repaired scored more false), 0.60-0.73 | `scripts/paper_data/pu_repair.json` |
+| §5 output gate, larger judges, combos; App. E | | `scripts/paper_data/pu_gate.json` |
+| App. E judge prompt sensitivity | | `scripts/paper_data/pu_judges.json` |
+| App. E ModernBERT seeds | | `scripts/paper_data/pu_modernbert.json` |
+| §4 'Inherited from the backbone', App. C backbone control | | `scripts/paper_data/pu_backbone.json`, `pu_backbone_gate.json` (`configs/context_backbone.yaml`) |
+| §6, App. G | 106 conditions, q = 0.27, 16/11 anti-selective, TC 0.07 -> 0.57 | `runs/af_ctx/report/selectivity.md`, README §3 |
+| §8, App. I | transfer | `runs/af_ctx/report/summary.md`, `verif.md`, `tracer_audit.md`, Evidence Map |
+| App. F | UFLB (both definitions, 3,000 steps) | `scripts/paper_data/pu_uflb.json` |
+| App. H | prover relabel | `runs/af_ctx/report/summary.md` |
 
 **Discrepancy resolved in favour of the artefact.** The handoff and Evidence Map say "104 steering
 conditions, smallest q = 0.19, 16 anti-selective". The current `selectivity.md` has 106 sycophancy conditions

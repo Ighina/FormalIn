@@ -28,6 +28,15 @@ Table~\ref{tab:context} refits the selected probe on a run in which each autofor
 
 \IfFileExists{tables/premise_ablation.tex}{\input{tables/premise_ablation}}{}
 
+\section{Backbone Control}
+\label{app:backbone}
+
+Each autoformalizer was fine-tuned from a general or math-specialised model: Goedel from Qwen3-8B, StepFun from DeepSeek-R1-Distill-Qwen-7B, Kimina from Qwen2.5-Coder-7B-Instruct (model cards), and Herald from DeepSeek-Prover-V1.5-Base~\citep{gao2025herald}. We ran each backbone on exactly the autoformalizer's prompts, tokenized by the autoformalizer's tokenizer (identical token ids for all four pairs; checked on 200 prompts each). We then fitted the selected probe with the same split, protocol and labels. The labels are the \emph{autoformalizer's} prover verdicts, so the backbone probe predicts another model's behaviour from its own reading of the input.
+
+Table~\ref{tab:backbone} shows that the backbone is at least as informative in three of four models, and slightly less only for StepFun (at most 0.013). The largest gap is for Kimina, whose backbone is 0.04--0.06 higher on every task. In the held-out gate, no fine-tuned vs.\ backbone difference in recall is significant at either budget (differences $-0.04$ to $+0.02$ at 20\% and $-0.04$ to $+0.06$ at 30\%). The pre-generation falsity signal is therefore a property of the pretrained model reading the step with its premises. Fine-tuning for Lean neither creates it nor uses it, which is consistent with the steering and patching results of \S\ref{sec:steer}--\S\ref{sec:patch}. In practice, a gate can read either model. Reading the autoformalizer itself costs no extra forward pass.
+
+\input{tables/backbone}
+
 \section{Repaired vs.\ Refuted}
 \label{app:repair}
 
@@ -59,7 +68,8 @@ Table~\ref{tab:gate_ext} gives every comparator on the same held-out steps with 
 
 \paragraph{ModernBERT robustness.}
 \label{app:mb}
-\IfFileExists{tables/modernbert_seeds.tex}{Table~\ref{tab:mb_seeds} repeats the fine-tuning with three training seeds and with a longer schedule.\input{tables/modernbert_seeds}}{}
+Table~\ref{tab:mb_seeds} repeats the fine-tuning with three training seeds and with a 10-epoch schedule. At 5 epochs, seeds differ by up to 0.09 on falsity. With 10 epochs, validation selects epoch 6--10 and test AUROC rises to 0.66--0.74, which is still 0.17--0.26 below the probe on sycophancy and falsity in every model. Table~\ref{tab:probe} keeps the pre-specified 5-epoch schedule; the conclusions are the same under either.
+\input{tables/modernbert_seeds}
 
 \section{UFLB}
 \label{app:uflb}

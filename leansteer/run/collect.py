@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import logging
 import time
+from dataclasses import replace
 from pathlib import Path
 from typing import Dict, List, Optional
 
@@ -45,7 +46,13 @@ def anchor_weights(name: str, prompt_len: int, step_idx: List[int]) -> np.ndarra
 
 
 def get_backend(cfg: dict, model: str, capture_layers=None) -> HFBackend:
-    return HFBackend(get_spec(model), dtype=cfg["dtype"], device=cfg["device"], capture_layers=capture_layers)
+    """``cfg["weights_override"][model]``, if set, swaps in other weights (e.g. the backbone the autoformalizer was
+    fine-tuned from) while keeping the autoformalizer's tokenizer and prompt, so token ids and positions are identical."""
+    spec = get_spec(model)
+    w = (cfg.get("weights_override") or {}).get(model)
+    if w:
+        spec = replace(spec, weights_id=w)
+    return HFBackend(spec, dtype=cfg["dtype"], device=cfg["device"], capture_layers=capture_layers)
 
 
 def run_collect(cfg: dict, model: str, backend: Optional[HFBackend] = None) -> Path:
@@ -76,7 +83,7 @@ def collect_steps(cfg: dict, model: str, steps, out: Path, backend: Optional[HFB
     N, nL, d = len(order), len(layers), backend.hidden_size
 
     index_path, prog_path, meta_path = out / "index.json", out / "progress.json", out / "meta.jsonl"
-    index = {"model": model, "hf_id": backend.spec.hf_id, "uids": uids, "layers": layers, "hidden_size": d,
+    index = {"model": model, "hf_id": backend.spec.hf_id, "weights_id": backend.spec.weights_id, "uids": uids, "layers": layers, "hidden_size": d,
              "anchors": anchors, "n_layers_model": backend.n_layers, "context": use_context(cfg)}
     if index_path.exists():
         prev = json.loads(index_path.read_text())
@@ -175,7 +182,7 @@ def run_collect_tf(cfg: dict, model: str, backend: Optional[HFBackend] = None) -
              int((~keep).sum()), int(sum(has_stmt[i] for i in order)))
 
     index_path, prog_path, meta_path = out / "index.json", out / "progress.json", out / "meta.jsonl"
-    index = {"model": model, "hf_id": backend.spec.hf_id, "uids": uids, "layers": layers, "hidden_size": d, "anchors": anchors,
+    index = {"model": model, "hf_id": backend.spec.hf_id, "weights_id": backend.spec.weights_id, "uids": uids, "layers": layers, "hidden_size": d, "anchors": anchors,
              "n_layers_model": backend.n_layers, "skipped": [df.uid.iloc[i] for i in np.flatnonzero(~keep)], "context": use_context(cfg)}
     if index_path.exists():
         prev = json.loads(index_path.read_text())
@@ -258,7 +265,7 @@ def run_collect_heads(cfg: dict, model: str, backend: Optional[HFBackend] = None
     N, nL, d = len(order), len(layers), n_heads * head_dim
 
     index_path, prog_path = out / "index.json", out / "progress.json"
-    index = {"model": model, "hf_id": backend.spec.hf_id, "uids": uids, "layers": layers, "hidden_size": d, "anchors": anchors,
+    index = {"model": model, "hf_id": backend.spec.hf_id, "weights_id": backend.spec.weights_id, "uids": uids, "layers": layers, "hidden_size": d, "anchors": anchors,
              "n_layers_model": backend.n_layers, "n_heads": n_heads, "head_dim": head_dim, "component": "heads"}
     if index_path.exists():
         prev = json.loads(index_path.read_text())

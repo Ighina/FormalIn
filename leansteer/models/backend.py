@@ -94,9 +94,9 @@ class HFBackend:
         if attn_implementation:
             kw["attn_implementation"] = attn_implementation
         try:
-            self.model = AutoModelForCausalLM.from_pretrained(spec.hf_id, dtype=torch_dtype, **kw)
+            self.model = AutoModelForCausalLM.from_pretrained(spec.weights_id or spec.hf_id, dtype=torch_dtype, **kw)
         except TypeError:
-            self.model = AutoModelForCausalLM.from_pretrained(spec.hf_id, torch_dtype=torch_dtype, **kw)
+            self.model = AutoModelForCausalLM.from_pretrained(spec.weights_id or spec.hf_id, torch_dtype=torch_dtype, **kw)
         self.model.eval().to(device)
         self.layers = _find_layers(self.model)
         self.embed = self.model.get_input_embeddings()

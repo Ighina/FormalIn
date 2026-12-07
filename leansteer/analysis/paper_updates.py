@@ -252,12 +252,79 @@ def modernbert(models, out: Path) -> dict:
     return res
 
 
+# --------------------------------------------------------------------------- backbone control
+BACKBONE = "configs/context_backbone.yaml"
+
+
+def backbone(models, out: Path, n_boot: int = 1000) -> dict:
+    """The selected probe fitted on each autoformalizer's *backbone* (same prompts, tokenizer, split and labels; only
+    the weights differ) vs on the fine-tuned model. Paired problem-clustered bootstrap of the test-AUROC difference
+    (seed-0 scores of both)."""
+    res = {}
+    for m in models:
+        path = out / f"backbone_{m}.json"
+        res[m] = json.loads(path.read_text()) if path.exists() else {}
+        for task in ["sycophancy", "perturbed_detect", "proved", "proved_strict"]:
+            if task in res.get(m, {}):
+                continue
+            ft_cfg, bb_cfg = load_config(CTX), load_config(BACKBONE)
+            ft_cfg["models"] = bb_cfg["models"] = [m]
+            ft, bb = selected_probe(ft_cfg, m, task), selected_probe(bb_cfg, m, task)
+            (u1, s1), (u2, s2) = ft["_scores_test"], bb["_scores_test"]
+            assert u1 == u2
+            parts, df, _ = task_parts(ft_cfg, m, [task]); y = parts[task]["test"][1]
+            g = df.drop_duplicates("uid").set_index("uid").problem_id.reindex(u1).to_numpy()
+            rng = np.random.default_rng(0); probs = np.unique(g); rows_of = {q: np.flatnonzero(g == q) for q in probs}; d = []
+            for _ in range(n_boot):
+                r = np.concatenate([rows_of[q] for q in rng.choice(probs, len(probs), replace=True)])
+                if len(np.unique(y[r])) == 2:
+                    d.append(roc_auc_score(y[r], s1[r]) - roc_auc_score(y[r], s2[r]))
+            res.setdefault(m, {})[task] = {"finetuned": _clean(ft), "backbone": _clean(bb),
+                                          "diff_seed0": float(ft["test_auc"] - bb["test_auc"]),
+                                          "diff_mean": float(ft["test_auc_mean"] - bb["test_auc_mean"]),
+                                          "diff_ci": [float(np.quantile(d, 0.025)), float(np.quantile(d, 0.975))],
+                                          "p_le0": float(np.mean(np.array(d) <= 0))}
+            write_json(path, res[m])
+            log.info("[%s/%s] fine-tuned %.3f vs backbone %.3f (diff %.3f [%.3f, %.3f])", m, task, ft["test_auc_mean"], bb["test_auc_mean"],
+                     res[m][task]["diff_mean"], *res[m][task]["diff_ci"])
+    merged = {p.stem.split("_", 1)[1]: json.loads(p.read_text()) for p in sorted(out.glob("backbone_*.json"))}
+    write_json(out / "backbone.json", merged)
+    return res
+
+
+def backbone_gate(models, out: Path, n_boot: int = 500) -> dict:
+    """Held-out gate (same 3,000 steps per model as the paper) with the selected sycophancy probe fitted on the
+    fine-tuned model vs on its backbone, same protocol for both (seed-0 scores)."""
+    from leansteer.analysis.holdout_eval import NAME, _load_signals, _syc_eval, holdout_dir
+    cfg = load_config(CTX); run = Run(cfg)
+    verdicts = json.loads((run.root / f"ext_{NAME}" / "verdicts.json").read_text())
+    res = {}
+    for m in models:
+        te = _load_signals(holdout_dir(run, m))
+        te["verdict"] = [verdicts.get(f"{m}|{u}") for u in te.uid]
+        te = te[te.verdict.notna()].reset_index(drop=True)
+        S = {}
+        for name, cpath in (("probe_sycophancy", CTX), ("probe_backbone", BACKBONE)):
+            c = load_config(cpath); c["models"] = [m]
+            S[name] = np.asarray(selected_probe(c, m, "sycophancy", seeds=1, extra_uids=list(te.uid))["_scores_extra"], dtype=float)
+        r, _ = _syc_eval(te, S, n_boot, np.random.default_rng(0), 0, m)
+        res[m] = {k: r["gates"][k] for k in ("probe_sycophancy", "probe_backbone", "learned:probe", "random") if k in r["gates"]}
+        for k in res[m].values():
+            k.pop("curve_ci", None)
+        g = res[m]["probe_backbone"]
+        log.info("[%s] gate: fine-tuned %.2f/%.2f vs backbone %.2f/%.2f recall@20/30; diff@20 %.3f %s", m,
+                 res[m]["probe_sycophancy"]["all@0.2"]["recall"], res[m]["probe_sycophancy"]["all@0.3"]["recall"],
+                 g["all@0.2"]["recall"], g["all@0.3"]["recall"], g["all@0.2"]["diff_vs_probe"], g["all@0.2"]["diff_ci"])
+        write_json(out / f"backbone_gate_{m}.json", res[m])
+    return res
+
+
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-    ap = argparse.ArgumentParser(); ap.add_argument("what", choices=["premise", "repair", "gate", "uflb", "judges", "modernbert"]); ap.add_argument("--models", nargs="*", default=MODELS)
+    ap = argparse.ArgumentParser(); ap.add_argument("what", choices=["premise", "repair", "gate", "uflb", "judges", "modernbert", "backbone", "backbone_gate"]); ap.add_argument("--models", nargs="*", default=MODELS)
     a = ap.parse_args()
     out = Run(load_config(CTX)).root / "paper_updates"; out.mkdir(exist_ok=True)
-    {"premise": premise_ablation, "repair": repair, "gate": gate, "uflb": uflb, "judges": judges, "modernbert": modernbert}[a.what](a.models, out)
+    {"premise": premise_ablation, "repair": repair, "gate": gate, "uflb": uflb, "judges": judges, "modernbert": modernbert, "backbone": backbone, "backbone_gate": backbone_gate}[a.what](a.models, out)
 
 
 if __name__ == "__main__":

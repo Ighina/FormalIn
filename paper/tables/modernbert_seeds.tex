@@ -1,0 +1,18 @@
+\begin{table}[t]
+\centering
+\small
+\setlength{\tabcolsep}{2.5pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lcccc}
+\toprule
+Model & Falsity & Sycophancy & Provability & Proved vs.\ ref. \\
+\midrule
+Goedel & 0.690$\pm$0.022 (0.740) & 0.707$\pm$0.011 (0.741) & 0.691$\pm$0.021 (0.704) & 0.653$\pm$0.043 (0.703) \\
+StepFun & 0.669$\pm$0.077 (0.738) & 0.642$\pm$0.024 (0.695) & 0.653$\pm$0.003 (0.670) & 0.612$\pm$0.049 (0.701) \\
+Kimina & 0.650$\pm$0.094 (0.685) & 0.638$\pm$0.016 (0.688) & 0.667$\pm$0.004 (0.661) & 0.687$\pm$0.008 (0.715) \\
+Herald & 0.630$\pm$0.094 (0.738) & 0.621$\pm$0.005 (0.661) & 0.647$\pm$0.005 (0.657) & 0.594$\pm$0.007 (0.679) \\
+\bottomrule
+\end{tabular}}
+\caption{ModernBERT test AUROC, mean $\pm$ s.d.\ over three training seeds (5 epochs, lr $3{\times}10^{-5}$); in parentheses, a 10-epoch schedule (seed 0). Epochs chosen on validation in every run.}
+\label{tab:mb_seeds}
+\end{table}

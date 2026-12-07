@@ -24,6 +24,7 @@ class ModelSpec:
     trust_remote_code: bool = False
     thinking: bool = False      # emits <think>...</think> before the Lean block
     fast_tokenizer: bool = False  # load via PreTrainedTokenizerFast (see Herald)
+    weights_id: Optional[str] = None  # load model weights from here instead of hf_id (tokenizer/prompt stay hf_id's)
 
     def messages(self, step: str) -> List[dict]:
         msgs = []
