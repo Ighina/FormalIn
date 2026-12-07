@@ -310,6 +310,40 @@ introduction; whether to promote this to a headline finding is your call.
 patching, compressed the "Other faithfulness labels" paragraph in §8 (the details are in Appendix I), and
 shortened the patching caveat.
 
+## 10. Gate with the falsity probe instead of the sycophancy probe
+
+**Question.** How much does the sycophancy probe (trained on true-proved vs corrupted-proved, which needs prover
+labels) add over a plain falsity probe (trained on true vs corrupted, which needs no prover)?
+
+**Run.** `paper_updates falsity_gate` on the same 3,000 held-out steps per model, using the selected probe for each
+task, fitted on the fine-tuned model and on its backbone (seed-0 scores, same protocol). Snapshot:
+`scripts/paper_data/pu_falsity_gate.json`.
+
+**Result.** Recall at a 20% / 30% budget; faithful-success cost at 20% in brackets:
+
+| | sycophancy probe | falsity probe | falsity − sycophancy @20 [95% CI] | @30 | AUROC among proved, syc / fals |
+|---|---|---|---|---|---|
+| Goedel | 49 / 69 (1.2%) | 41 / 57 (0.4%) | −0.07 [−0.12, −0.03] | −0.12 [−0.17, −0.07] | 0.93 / 0.94 |
+| StepFun | 50 / 63 (1.0%) | 44 / 60 (0.7%) | −0.07 [−0.13, −0.02] | −0.03 [−0.09, +0.03] | 0.93 / 0.94 |
+| Kimina | 48 / 59 (1.6%) | 50 / 63 (1.2%) | +0.02 [−0.03, +0.07] | +0.04 [−0.02, +0.10] | 0.88 / 0.92 |
+| Herald | 45 / 61 (1.2%) | 46 / 64 (0.9%) | +0.01 [−0.05, +0.06] | +0.03 [−0.03, +0.09] | 0.92 / 0.95 |
+
+Within corrupted steps, the AUROC for repaired vs all other corrupted steps is 0.55–0.60 for the sycophancy probe
+and 0.51–0.59 for the falsity probe. The backbone falsity probe gives 38–48% at 20% with the lowest cost
+(0.1–0.6%) and the highest AUROC among proved outputs (0.94–0.96).
+
+**Reading.**
+- Training on the behavioural label buys a small, model-dependent lean towards the steps that will be repaired. It
+  is significant for Goedel at both budgets and for StepFun at 20%, and absent for Kimina and Herald.
+- Most of the gate comes from falsity alone.
+- A falsity-only detector can also exceed the 40% bound (Kimina 50%), because within corrupted steps "looks false"
+  correlates with "gets repaired" for some models.
+- The falsity probe refuses fewer faithful successes and separates silent repairs from faithful successes among
+  proved outputs at least as well.
+- Practically, a useful gate can be trained without running a prover: falsity labels come free with the corruption.
+
+**Paper.** Not yet changed: this feeds the narrative decision below.
+
 **Appendix letters after this round:** A sweep, B premise ablation, C backbone control, D repaired vs refuted,
 E judges and ModernBERT, F UFLB, G steering, H prover robustness, I transfer. Some section references earlier in
 this report use the letters of the time they were written.

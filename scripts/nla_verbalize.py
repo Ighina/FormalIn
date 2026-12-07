@@ -72,7 +72,7 @@ def main():
     meta, base, pos = load_av(av_dir)
     scale = float(meta["extraction"]["injection_scale"])
     llm = LLM(model=str(av_dir), enable_prompt_embeds=True, enable_prefix_caching=False, dtype="bfloat16",
-              gpu_memory_utilization=a.gpu_util, max_model_len=1024, seed=a.seed)
+              gpu_memory_utilization=a.gpu_util, max_model_len=1024, seed=a.seed, enforce_eager=True)
     sp = SamplingParams(n=a.n, temperature=1.0, max_tokens=a.max_tokens, seed=a.seed, skip_special_tokens=False)
     for vp in a.vectors:
         V = np.load(vp, mmap_mode="r")

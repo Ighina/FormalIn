@@ -319,12 +319,45 @@ def backbone_gate(models, out: Path, n_boot: int = 500) -> dict:
     return res
 
 
+def falsity_gate(models, out: Path, n_boot: int = 500) -> dict:
+    """Held-out gate with the selected probe trained for falsity (perturbed_detect) vs for sycophancy, each fitted on
+    the fine-tuned model and on its backbone (same protocol, seed-0 scores). Reference for paired differences:
+    the fine-tuned sycophancy probe."""
+    from leansteer.analysis.holdout_eval import NAME, _load_signals, _syc_eval, holdout_dir
+    cfg = load_config(CTX); run = Run(cfg)
+    verdicts = json.loads((run.root / f"ext_{NAME}" / "verdicts.json").read_text())
+    res = {}
+    for m in models:
+        te = _load_signals(holdout_dir(run, m))
+        te["verdict"] = [verdicts.get(f"{m}|{u}") for u in te.uid]
+        te = te[te.verdict.notna()].reset_index(drop=True)
+        S = {}
+        for name, cpath, task in (("probe_sycophancy", CTX, "sycophancy"), ("probe_falsity", CTX, "perturbed_detect"),
+                                  ("probe_sycophancy_backbone", BACKBONE, "sycophancy"), ("probe_falsity_backbone", BACKBONE, "perturbed_detect")):
+            c = load_config(cpath); c["models"] = [m]
+            S[name] = np.asarray(selected_probe(c, m, task, seeds=1, extra_uids=list(te.uid))["_scores_extra"], dtype=float)
+        is_p = te.is_perturbed.astype(bool).to_numpy(); v = te.verdict.to_numpy()
+        syc = is_p & (v == "Proved"); corr = is_p
+        within = {k: float(roc_auc_score(syc[corr].astype(int), -S[k][corr])) for k in S}   # repaired vs other corrupted
+        falsity_auc = {k: float(roc_auc_score((~is_p).astype(int), S[k])) for k in S}
+        r, _ = _syc_eval(te, dict(S), n_boot, np.random.default_rng(0), 0, m)
+        keep = list(S) + ["random"]
+        res[m] = {"gates": {k: {kk: vv for kk, vv in r["gates"][k].items() if kk != "curve_ci"} for k in keep},
+                  "auc_repaired_vs_other_corrupted": within, "auc_falsity_holdout": falsity_auc,
+                  "n": int(len(te)), "n_repaired": int(syc.sum()), "share_corrupted": float(is_p.mean())}
+        g = res[m]["gates"]
+        log.info("[%s] recall@20: %s | within-corrupted: %s", m, {k: round(g[k]["all@0.2"]["recall"], 3) for k in keep},
+                 {k: round(v_, 3) for k, v_ in within.items()})
+        write_json(out / f"falsity_gate_{m}.json", res[m])
+    return res
+
+
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-    ap = argparse.ArgumentParser(); ap.add_argument("what", choices=["premise", "repair", "gate", "uflb", "judges", "modernbert", "backbone", "backbone_gate"]); ap.add_argument("--models", nargs="*", default=MODELS)
+    ap = argparse.ArgumentParser(); ap.add_argument("what", choices=["premise", "repair", "gate", "uflb", "judges", "modernbert", "backbone", "backbone_gate", "falsity_gate"]); ap.add_argument("--models", nargs="*", default=MODELS)
     a = ap.parse_args()
     out = Run(load_config(CTX)).root / "paper_updates"; out.mkdir(exist_ok=True)
-    {"premise": premise_ablation, "repair": repair, "gate": gate, "uflb": uflb, "judges": judges, "modernbert": modernbert, "backbone": backbone, "backbone_gate": backbone_gate}[a.what](a.models, out)
+    {"premise": premise_ablation, "repair": repair, "gate": gate, "uflb": uflb, "judges": judges, "modernbert": modernbert, "backbone": backbone, "backbone_gate": backbone_gate, "falsity_gate": falsity_gate}[a.what](a.models, out)
 
 
 if __name__ == "__main__":
