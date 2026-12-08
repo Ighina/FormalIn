@@ -397,6 +397,24 @@ Recall at 2% / 5% cost; AUROC among proved outputs:
   0.2–1.3%, and the sycophancy probe 46–48% at 1.0–2.5%. The budget metric favoured the sycophancy probe only because
   it spends refusals on true steps that resemble repairs.
 
+### 11.2b Does the sycophancy probe add to the falsity probe? (your Overleaf note, point 3)
+
+The two sweep probes were combined by rank average and by a 5-fold learned combination, on the same 3,000 held-out
+steps. Snapshot: `scripts/paper_data/pu_gate_combo_falsity_syc.json`.
+
+| | falsity alone, R@5 | rank average, R@5 (change [95% CI]) | AUC, falsity → rank average |
+|---|---|---|---|
+| Goedel | 73 | 78 (+0.05 [−0.00, +0.13]) | 0.937 → 0.947 |
+| StepFun | 79 | 77 (−0.01 [−0.05, +0.05]) | 0.946 → 0.949 |
+| Kimina | 60 | 67 (+0.06 [−0.01, +0.10]) | 0.921 → 0.917 |
+| Herald | 74 | 75 (+0.01 [−0.04, +0.07]) | 0.944 → 0.948 |
+
+At a fixed cost, the sycophancy signal does **not** significantly improve on falsity alone. There may be a small
+gain for Goedel and Kimina, but both CIs include 0. The learned combination is no better. The earlier impression
+that the sycophancy probe "adds a little" came from the budget metric (46–48% vs 42–49% at 20% of inputs), where
+it paid for that with 2–5× the cost in faithful successes. The paper now says: "adding it to the falsity probe
+gains nothing significant (−0.01 to +0.06)."
+
 ### 11.3 Same-weights judge (backbone asked directly)
 
 `scripts/judge_steps_backbone.py` asks each backbone the same judge question as the other judges. Qwen3-8B runs
