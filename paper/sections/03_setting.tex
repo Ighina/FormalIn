@@ -20,7 +20,7 @@ All labels come from the step variant and the prover verdict:
   \item \textbf{Provability}: true \& Proved vs.\ everything else;
   \item \textbf{Proved vs.\ refuted}: true \& Proved vs.\ corrupted \& Refuted.
 \end{itemize}
-Sycophancy is the task of interest. Note that a probe read \emph{before generation} cannot know the verdict, so on this task it can only succeed by detecting falsity.
+Falsity is what the model may know; sycophancy is the behaviour a pipeline must catch. A probe read \emph{before generation} cannot know the verdict, so on sycophancy it can only succeed by detecting falsity.
 
 \paragraph{Split.}
 We split by problem. The test set is 30\% of problems (354), fixed across models and tasks. A validation set of 20\% of the remaining problems (164, stratified by ProcessBench subset) is used for every modelling choice. The remaining 661 problems are used for fitting. The test set was not consulted for any choice reported here.

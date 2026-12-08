@@ -344,6 +344,92 @@ and 0.51–0.59 for the falsity probe. The backbone falsity probe gives 38–48%
 
 **Paper.** Not yet changed: this feeds the narrative decision below.
 
+## 11. Restructure: "knows, inherited, unused, but usable"; gate at a fixed cost
+
+### 11.1 The 40% bound, and what we say now
+
+The bound was a property of the **metric**, not of the detector. The old gate refused a fixed share of **all** inputs.
+FaithformBench is 50% corrupted by construction, so refusing 20% of inputs can reach at most 40% of corrupted steps.
+A gate that cannot tell which corrupted steps will be repaired therefore catches at most 40% of silent repairs,
+however good it is at detecting falsity.
+
+But refusing a corrupted step costs the pipeline nothing: a false step should not be certified either way, and the
+prover would have refuted it anyway. The only real cost is refusing a **faithful success** (a true step that would
+be formalized and proved). The paper's gate is therefore now evaluated at a **fixed cost**: the threshold refuses
+2% or 5% of faithful successes, and we report the share of silent repairs refused. Under this metric there is no
+ceiling: a perfect falsity detector catches 100% of silent repairs at zero cost. The figure becomes a
+recall-vs-cost curve, which is exactly the ROC curve of silent repairs vs faithful successes among proved outputs,
+so the table's AUROC is the area under the figure's curve.
+
+**What to tell the supervisor:** "40% was an artefact of fixing the share of all inputs refused on a benchmark that
+is half corrupted. We now fix the share of correct work thrown away. At 5% of faithful successes refused, the falsity
+probe catches 60–79% of silent repairs (75–87% at 10%), and 92–93% of what it refuses is corrupted."
+
+### 11.2 Gate results at a fixed cost
+
+Code: `paper_updates gate_cost`. Snapshot: `scripts/paper_data/pu_gate_cost.json`. The scores are saved in
+`runs/af_ctx/paper_updates/gate_scores_<m>.npz`.
+
+Recall at 2% / 5% cost; AUROC among proved outputs:
+
+| gate | Goedel | StepFun | Kimina | Herald |
+|---|---|---|---|---|
+| falsity probe (ours, no prover labels) | 57 / 73, 0.94 | 68 / 79, 0.95 | 54 / 60, 0.92 | 63 / 74, 0.94 |
+| sycophancy probe | 51 / 71, 0.93 | 60 / 72, 0.93 | 47 / 55, 0.88 | 55 / 65, 0.93 |
+| falsity probe on backbone | 63 / 75, 0.96 | 69 / 76, 0.94 | 70 / 80, 0.96 | 64 / 76, 0.95 |
+| Qwen2.5-7B judge | 39 / 52, 0.87 | 41 / 53, 0.85 | 40 / 51, 0.85 | 45 / 52, 0.86 |
+| Qwen2.5-14B judge | 53 / 67, 0.91 | 50 / 68, 0.91 | 50 / 65, 0.91 | 51 / 70, 0.92 |
+| Qwen2.5-14B CoT judge | 70 / 84, 0.93 | 72 / 87, 0.92 | 0 / 88, 0.94 | 78 / 88, 0.93 |
+| ModernBERT (falsity) | 16 / 21 | 7 / 8 | 25 / 29 | 29 / 33 |
+| output-side (learned) | 10 / 21 | 5 / 8 | 3 / 8 | 2 / 6 |
+
+- **Falsity probe vs sycophancy probe:** the falsity probe is never worse. It is ahead by 0.02–0.09 at 5% cost,
+  with higher AUROC in every model (significant in StepFun, Kimina and Herald).
+- **Falsity probe vs Qwen2.5-14B CoT:** the CoT judge catches more at 5% cost (+0.08 to +0.28, significant). Its
+  AUROC is not significantly different from the probe's. It needs up to 2,000 generated tokens per step, and its
+  scores are coarse: the 0% at 2% cost for Kimina is a staircase artefact.
+- **Falsity probe vs single-answer 12–14B judges:** level or behind the probe at 5% cost (−0.23 to +0.04). Their
+  AUROC is significantly lower in 7 of 8 comparisons.
+- **What gets refused:** at 5% cost, 92–93% of refused steps are corrupted, and 5–7% of true steps are refused. Silent
+  repairs are refused at the same rate as corrupted steps in general: the gate catches repairs because it catches
+  falsity.
+- **Old metric, for the appendix:** at 20% of inputs refused, the falsity probe catches 42–49% at a cost of
+  0.2–1.3%, and the sycophancy probe 46–48% at 1.0–2.5%. The budget metric favoured the sycophancy probe only because
+  it spends refusals on true steps that resemble repairs.
+
+### 11.3 Paper changes
+
+- **Title:** "Knowing Better: Autoformalizers Encode That a Step Is False, Then Silently Repair It". This is a
+  minimal change; the inheritance finding is in the abstract.
+- **Abstract and introduction** reframed around one question: is silent repair a failure to *notice* or to *act*?
+  The four findings are:
+  1. the model notices, including on steps it repairs;
+  2. it inherits this from pretraining;
+  3. it does not act on it (steering, patching);
+  4. a pipeline can (gate).
+- **Section order:** knows → not a lever → why (patching) → **Using What the Model Knows** (gate, now last) →
+  scope.
+- **§4:**
+  - "Inherited from the backbone" expanded, now including the same-weights judge;
+  - "Falsity, not repair" became "Repaired steps are not missed", the evidence that silent repair is not a failure
+    to notice.
+- **§3 Tasks:** falsity is what the model may know; sycophancy is the behaviour to catch.
+- **Gate section rewritten:**
+  - the falsity probe is the gate;
+  - the cost-based metric with the 40% explanation;
+  - new Table 3 (R@2, R@5, AUC, including the 14B CoT judge);
+  - new Figure (recall–cost curves).
+  - The "Claim strength" paragraph was folded into "Larger judges".
+- **Appendix:**
+  - the backbone section gives the gate at 5% cost and the same-weights judge;
+  - the repair section clarifies that the 40% bound applies only under the budget metric;
+  - new paragraph "Recall at a share of inputs" with the old numbers;
+  - the UFLB text and the extended gate table are now cost-based, with all judges, CoT and combinations.
+- **Limitations:** the selection history now discloses both metric changes. Ethics: "misses 21–40% at 5% cost".
+- **§8 scope:** the external-set gate numbers still use the 20%-of-inputs budget, now labelled explicitly. Those sets
+  have a different corruption rate, and their scores come from the earlier residual probe; converting them would need
+  a rerun.
+
 **Appendix letters after this round:** A sweep, B premise ablation, C backbone control, D repaired vs refuted,
 E judges and ModernBERT, F UFLB, G steering, H prover robustness, I transfer. Some section references earlier in
 this report use the letters of the time they were written.

@@ -4,17 +4,23 @@
 \setlength{\tabcolsep}{3.5pt}
 \begin{tabular}{lcccccccccccc}
 \toprule
- & \multicolumn{3}{c}{Goedel ($n_{\text{syc}}{=}305$)} & \multicolumn{3}{c}{StepFun ($n_{\text{syc}}{=}215$)} & \multicolumn{3}{c}{Kimina ($n_{\text{syc}}{=}263$)} & \multicolumn{3}{c}{Herald ($n_{\text{syc}}{=}246$)} \\
+ & \multicolumn{3}{c}{Goedel ($n_{\text{rep}}{=}305$)} & \multicolumn{3}{c}{StepFun ($n_{\text{rep}}{=}215$)} & \multicolumn{3}{c}{Kimina ($n_{\text{rep}}{=}263$)} & \multicolumn{3}{c}{Herald ($n_{\text{rep}}{=}246$)} \\
 \cmidrule(lr){2-4}\cmidrule(lr){5-7}\cmidrule(lr){8-10}\cmidrule(lr){11-13}
-Gate & R@20 & C@20 & AUC & R@20 & C@20 & AUC & R@20 & C@20 & AUC & R@20 & C@20 & AUC \\
+Gate & R@2 & R@5 & AUC & R@2 & R@5 & AUC & R@2 & R@5 & AUC & R@2 & R@5 & AUC \\
 \midrule
-Probe (ours) & \textbf{46} & 1 & 0.93 & \textbf{46} & 1 & 0.93 & \textbf{48} & 2 & 0.88 & \textbf{47} & 1 & 0.93 \\
-Qwen2.5-7B judge & \textbf{46} & 3 & 0.87 & 44 & 3 & 0.85 & 47 & 3 & 0.85 & 45 & 2 & 0.86 \\
-Llama-3.1-8B judge & 40 & 7 & 0.75 & 36 & 9 & 0.73 & 41 & 9 & 0.73 & 35 & 7 & 0.74 \\
-ModernBERT & 37 & 12 & 0.74 & 29 & 15 & 0.65 & 25 & 11 & 0.66 & 24 & 12 & 0.64 \\
-Random & 19 & -- & 0.51 & 24 & -- & 0.53 & 21 & -- & 0.52 & 20 & -- & 0.51 \\
+Falsity probe (ours) & 57 & 73 & 0.94 & 68 & 79 & 0.95 & 54 & 60 & 0.92 & 63 & 74 & 0.94 \\
+Sycophancy probe & 51 & 71 & 0.93 & 60 & 72 & 0.93 & 47 & 55 & 0.88 & 55 & 65 & 0.93 \\
+Falsity probe, backbone & 63 & 75 & 0.96 & 69 & 76 & 0.94 & \textbf{70} & 80 & 0.96 & 64 & 76 & 0.95 \\
+\midrule
+Qwen2.5-7B judge & 39 & 52 & 0.87 & 41 & 53 & 0.85 & 40 & 51 & 0.85 & 45 & 52 & 0.86 \\
+Llama-3.1-8B judge & 24 & 31 & 0.75 & 16 & 26 & 0.73 & 20 & 30 & 0.73 & 20 & 26 & 0.73 \\
+Qwen2.5-14B judge & 53 & 67 & 0.91 & 50 & 68 & 0.91 & 50 & 65 & 0.91 & 51 & 70 & 0.92 \\
+Qwen2.5-14B judge, CoT & \textbf{70} & \textbf{84} & 0.93 & \textbf{72} & \textbf{87} & 0.92 & 0 & \textbf{88} & 0.94 & \textbf{78} & \textbf{88} & 0.93 \\
+\midrule
+ModernBERT & 16 & 21 & 0.69 & 7 & 8 & 0.58 & 25 & 29 & 0.72 & 29 & 33 & 0.72 \\
+Output-side (learned) & 10 & 21 & 0.72 & 5 & 8 & 0.56 & 3 & 8 & 0.56 & 2 & 6 & 0.47 \\
 \bottomrule
 \end{tabular}
-\caption{Pre-generation gate on 3{,}000 fresh held-out step variants per autoformalizer, labelled by our prover. R@20: share of sycophantic formalizations (corrupted step, proved) caught when the gate refuses the 20\% lowest-scoring steps; C@20: share of faithful successes (true step, proved) refused; AUC: AUROC separating sycophantic from faithful among proved outputs. The probe and ModernBERT were trained on benchmark verdicts and applied unchanged.}
+\caption{Pre-generation gates on 3{,}000 fresh held-out step variants per autoformalizer, labelled by our prover. Each gate's threshold is set so that it refuses 2\% (R@2) or 5\% (R@5) of faithful successes (true step, proved); R is the \% of silent repairs (corrupted step, proved) it refuses at that cost. AUC: silent repairs vs.\ faithful successes among proved outputs, the area under the curves of Figure~\ref{fig:gate}. Probes and ModernBERT were trained on benchmark verdicts and applied unchanged; the falsity probe and ModernBERT on true vs.\ corrupted, which needs no prover. CoT: share of TRUE verdicts over five sampled reasonings. Bold: best per column.}
 \label{tab:gate}
 \end{table*}

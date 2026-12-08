@@ -442,42 +442,144 @@ BACKBONES = {"goedel": "Qwen3-8B", "stepfun": "R1-Distill-Qwen-7B", "kimina": "Q
 
 
 def tab_backbone():
-    B, G = _pu("backbone"), _pu("backbone_gate")
-    if not B or not G:
+    B, GC, J = _pu("backbone"), _pu("gate_cost"), _pu("backbone_judge")
+    if not B or not GC:
         return
     tasks = [("perturbed_detect", "Falsity"), ("sycophancy", "Sycophancy"), ("proved", "Provab."), ("proved_strict", "Prov.\\ vs.\\ ref.")]
     lines = [r"\begin{table*}[t]", r"\centering", r"\small", r"\setlength{\tabcolsep}{3pt}",
              r"\begin{tabular}{ll" + "c" * len(tasks) + "cc}", r"\toprule",
-             r"Autoformalizer & Backbone & " + " & ".join(t[1] for t in tasks) + r" & Gate R@20 & Gate R@30 \\", r"\midrule"]
+             r"Autoformalizer & Backbone & " + " & ".join(t[1] for t in tasks) + r" & Gate R@5 & Backbone judge \\", r"\midrule"]
     for m in MODELS:
-        cells = []
-        for t, _ in tasks:
-            r = B[m][t]
-            cells.append(f"{r['finetuned']['test_auc_mean']:.3f} / {r['backbone']['test_auc_mean']:.3f}")
-        g = G[m]
-        for q in ("0.2", "0.3"):
-            cells.append(f"{pct(g['probe_sycophancy']['all@' + q]['recall'])} / {pct(g['probe_backbone']['all@' + q]['recall'])}")
+        cells = [f"{B[m][t]['finetuned']['test_auc_mean']:.3f} / {B[m][t]['backbone']['test_auc_mean']:.3f}" for t, _ in tasks]
+        g = GC[m]["gates"]
+        cells.append(f"{pct(g['probe_falsity']['cost@0.05']['recall'])} / {pct(g['probe_falsity_backbone']['cost@0.05']['recall'])}")
+        cells.append(f"{J[m]['perturbed_detect']['direct']:.3f} / {J[m]['perturbed_detect']['cot']:.3f}" if J and m in J else "--")
         lines.append(f"{NAMES[m]} & {BACKBONES[m]} & " + " & ".join(cells) + r" \\")
     lines += [r"\bottomrule", r"\end{tabular}",
               r"\caption{Fine-tuned autoformalizer / its backbone. The selected probe (top-64 step-mean heads, MLP) is fitted "
               r"identically on both, with the autoformalizer's prompt and tokenizer and its own labels; only the weights differ. "
-              r"Test AUROC, mean of three seeds. Gate: \% of silent repairs caught at a 20\% / 30\% refusal budget on the "
-              r"3{,}000 held-out steps (seed-0 probes); no fine-tuned vs.\ backbone recall difference is significant "
-              r"(problem-level bootstrap).}",
+              r"Test AUROC, mean of three seeds. Gate R@5: \% of silent repairs caught by the falsity probe at a 5\% cost in faithful "
+              r"successes on the 3{,}000 held-out steps (seed-0 probes). Backbone judge: falsity AUROC of the backbone itself asked "
+              r"whether the step is correct (direct / CoT), on the same test steps.}",
               r"\label{tab:backbone}", r"\end{table*}"]
     (TAB / "backbone.tex").write_text("\n".join(lines) + "\n")
 
+
+# ---------------------------------------------------------------- Round-2: gate at a fixed cost (falsity probe)
+GC_MAIN = [("sweep_falsity", "Falsity probe (ours)"), ("sweep_sycophancy", "Sycophancy probe"), ("probe_falsity_backbone", "Falsity probe, backbone"),
+           ("judge:qwen7b:direct", "Qwen2.5-7B judge"), ("judge:llama8b:direct", "Llama-3.1-8B judge"), ("judge:qwen14b:direct", "Qwen2.5-14B judge"),
+           ("judge:qwen14b:cot", "Qwen2.5-14B judge, CoT"), ("modernbert_perturbed_detect", "ModernBERT"), ("learned:output", "Output-side (learned)")]
+
+
+def _gc_cell(g, a):
+    return pct(g[f"cost@{a}"]["recall"])
+
+
+def fig_gate_cost():
+    G = _pu("gate_cost")
+    if not G:
+        return
+    show = [("sweep_falsity", "Falsity probe (ours)", C[0], "-"), ("sweep_sycophancy", "Sycophancy probe", C[0], (0, (2, 1.2))),
+            ("judge:qwen7b:direct", "Qwen2.5-7B judge", C[1], "--"), ("judge:qwen14b:cot", "Qwen2.5-14B CoT", C[2], "-."),
+            ("modernbert_perturbed_detect", "ModernBERT", C[3], (0, (1, 1.2))), ("random", "Random", GREY, ":")]
+    fig, axes = plt.subplots(1, 4, figsize=(6.3, 2.0), sharey=True)
+    for ax, m in zip(axes, MODELS):
+        for k, lab, col, ls in show:
+            c = G[m]["gates"][k]["curve"]
+            ax.plot(c["cost"], c["recall"], color=col, ls=ls, label=lab, lw=1.0 if k in ("random", "sweep_sycophancy") else 1.6,
+                    alpha=0.8 if k == "sweep_sycophancy" else 1)
+        ax.axvline(0.05, color=INK2, lw=0.7, ls=(0, (3, 2)), alpha=0.6, zorder=0)
+        ax.set_title(f"{NAMES[m]} ($n_{{rep}}$ = {G[m]['n_repaired']})")
+        ax.set_xlim(0, 0.2); ax.set_ylim(0, 1)
+        ax.set_xticks([0, 0.05, 0.1, 0.15, 0.2]); ax.set_xticklabels(["0", "5", "10", "15", "20"])
+        ax.set_yticks([0, 0.25, 0.5, 0.75, 1]); ax.set_yticklabels(["0", "25", "50", "75", "100"])
+    axes[0].set_ylabel("Silent repairs caught (%)")
+    h, lbl = axes[0].get_legend_handles_labels()
+    fig.supxlabel("Faithful successes refused (%)", fontsize=8, y=-0.07)
+    fig.legend(h, lbl, loc="upper center", ncol=6, frameon=False, bbox_to_anchor=(0.5, 1.1), fontsize=6.5)
+    fig.savefig(FIG / "gate_curves.pdf")
+    plt.close(fig)
+
+
+def tab_gate_cost():
+    G = _pu("gate_cost")
+    if not G:
+        return
+    lines = [r"\begin{table*}[t]", r"\centering", r"\small", r"\setlength{\tabcolsep}{3.5pt}",
+             r"\begin{tabular}{l" + "ccc" * 4 + "}", r"\toprule",
+             " & " + " & ".join(r"\multicolumn{3}{c}{%s ($n_{\text{rep}}{=}%d$)}" % (NAMES[m], G[m]["n_repaired"]) for m in MODELS) + r" \\",
+             "".join(r"\cmidrule(lr){%d-%d}" % (2 + 3 * j, 4 + 3 * j) for j in range(4)),
+             "Gate & " + " & ".join(["R@2 & R@5 & AUC"] * 4) + r" \\", r"\midrule"]
+    for k, lab in GC_MAIN:
+        cells = []
+        for m in MODELS:
+            g = G[m]["gates"][k]
+            for a in (0.02, 0.05):
+                best = max(G[m]["gates"][kk][f"cost@{a}"]["recall"] for kk, _ in GC_MAIN)
+                v = _gc_cell(g, a)
+                cells.append(r"\textbf{%s}" % v if g[f"cost@{a}"]["recall"] == best else v)
+            cells.append(f"{g['auc_syc_vs_faithful_among_proved']:.2f}")
+        lines.append(lab + " & " + " & ".join(cells) + r" \\")
+        if k in ("probe_falsity_backbone", "judge:qwen14b:cot"):
+            lines.append(r"\midrule")
+    lines += [r"\bottomrule", r"\end{tabular}",
+              r"\caption{Pre-generation gates on 3{,}000 fresh held-out step variants per autoformalizer, labelled by our prover. "
+              r"Each gate's threshold is set so that it refuses 2\% (R@2) or 5\% (R@5) of faithful successes (true step, proved); "
+              r"R is the \% of silent repairs (corrupted step, proved) it refuses at that cost. AUC: silent repairs vs.\ faithful "
+              r"successes among proved outputs, the area under the curves of Figure~\ref{fig:gate}. Probes and ModernBERT were "
+              r"trained on benchmark verdicts and applied unchanged; the falsity probe and ModernBERT on true vs.\ corrupted, which needs no prover. "
+              r"CoT: share of TRUE verdicts over five sampled reasonings. Bold: best per column.}",
+              r"\label{tab:gate}", r"\end{table*}"]
+    (TAB / "gate_results.tex").write_text("\n".join(lines) + "\n")
+
+
+def tab_gate_ext_cost():
+    G = _pu("gate_cost")
+    if not G:
+        return
+    rows = GC_MAIN[:3] + [("judge:bb:direct", "Backbone judge (same weights)"), ("judge:bb:cot", "Backbone judge, CoT"),
+                          ("judge:qwen7b:direct", "Qwen2.5-7B"), ("judge:qwen7b:cot", "Qwen2.5-7B CoT"), ("judge:llama8b:direct", "Llama-3.1-8B"),
+                          ("judge:gemma12b:direct", "Gemma-3-12B"), ("judge:gemma12b:cot", "Gemma-3-12B CoT"),
+                          ("judge:qwen14b:direct", "Qwen2.5-14B"), ("judge:qwen14b:cot", "Qwen2.5-14B CoT"),
+                          ("modernbert_perturbed_detect", "ModernBERT (falsity)"), ("modernbert_sycophancy", "ModernBERT (sycophancy)"),
+                          ("learned:output", "Output-side (learned)"), ("learned:output+probe", "Output + probe (learned)"),
+                          ("combo:qwen7b:rank", "Probe + Qwen-7B (rank)"), ("combo:qwen14b:rank", "Probe + Qwen-14B (rank)"),
+                          ("combo:qwen14b:learned", "Probe + Qwen-14B (learned)")]
+    lines = [r"\begin{table*}[t]", r"\centering", r"\small", r"\setlength{\tabcolsep}{3pt}",
+             r"\begin{tabular}{l" + "cccc" * 4 + "}", r"\toprule",
+             " & " + " & ".join(r"\multicolumn{4}{c}{%s}" % NAMES[m] for m in MODELS) + r" \\",
+             "".join(r"\cmidrule(lr){%d-%d}" % (2 + 4 * j, 5 + 4 * j) for j in range(4)),
+             "Gate & " + " & ".join(["R@2 & R@5 & R@10 & AUC"] * 4) + r" \\", r"\midrule"]
+    for k, lab in rows:
+        cells = []
+        for m in MODELS:
+            kk = k.replace("judge:bb:", f"judge:bb_{m}:")
+            g = G[m]["gates"].get(kk)
+            cells += ([_gc_cell(g, a) for a in (0.02, 0.05, 0.1)] + [f"{g['auc_syc_vs_faithful_among_proved']:.2f}"]) if g else ["--"] * 4
+        lines.append(lab + " & " + " & ".join(cells) + r" \\")
+        if k in ("judge:bb:cot", "judge:qwen14b:cot", "learned:output+probe"):
+            lines.append(r"\midrule")
+    lines += [r"\bottomrule", r"\end{tabular}",
+              r"\caption{Held-out gate, all comparators on the same 3{,}000 steps per model. R@$c$: \% of silent repairs refused "
+              r"when the threshold refuses $c$\% of faithful successes; AUC: silent repairs vs.\ faithful successes among proved outputs. "
+              r"Probe rows use the falsity probe unless marked. The backbone judge is the autoformalizer's own backbone asked the "
+              r"judge question (Appendix~\ref{app:backbone}). CoT scores take six values, so their recall is flat between thresholds. "
+              r"Learned gates and combinations are 5-fold logistic regressions grouped by problem.}",
+              r"\label{tab:gate_ext}", r"\end{table*}"]
+    (TAB / "gate_extended.tex").write_text("\n".join(lines) + "\n")
+
+
 if __name__ == "__main__":
-    fig_gate()
+    fig_gate_cost()
     fig_landscape()
     fig_patch()
     tab_probe()
-    tab_gate()
+    tab_gate_cost()
     tab_labels()
     fig_layers()
     tab_heads()
     tab_steer()
-    tab_gate_ext()
+    tab_gate_ext_cost()
     tab_uflb()
     tab_judge_prompts()
     tab_premise()

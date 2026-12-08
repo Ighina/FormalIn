@@ -352,12 +352,117 @@ def falsity_gate(models, out: Path, n_boot: int = 500) -> dict:
     return res
 
 
+COSTS = (0.01, 0.02, 0.05, 0.10)
+
+
+def _recall_at_cost(s, syc, good, a):
+    """Refuse every step scored below the a-quantile of faithful successes: share of silent repairs refused, and
+    the share of all inputs refused."""
+    t = np.quantile(s[good], a)
+    return float((s[syc] < t).mean()), float((s < t).mean())
+
+
+def gate_cost(models, out: Path, n_boot: int = 1000) -> dict:
+    """Gate evaluated at a fixed *cost* (share of faithful successes refused) instead of a fixed share of all inputs.
+    Saves every score (``gate_scores_<m>.npz``) so judges added later can be scored without refitting."""
+    from leansteer.analysis.holdout_eval import NAME, _load_signals, _syc_eval, _judge_scores, holdout_dir
+    cfg = load_config(CTX); run = Run(cfg)
+    verdicts = json.loads((run.root / f"ext_{NAME}" / "verdicts.json").read_text())
+    res = {}
+    for m in models:
+        te = _load_signals(holdout_dir(run, m))
+        te["verdict"] = [verdicts.get(f"{m}|{u}") for u in te.uid]
+        te = te[te.verdict.notna()].reset_index(drop=True)
+        f = out / f"gate_scores_{m}.npz"
+        if f.exists():
+            z = np.load(f, allow_pickle=True); assert list(z["uid"]) == list(te.uid)
+            S = {k: z[k] for k in z.files if k != "uid"}
+        else:
+            S = {}
+            for name, cpath, task in (("probe_sycophancy", CTX, "sycophancy"), ("probe_falsity", CTX, "perturbed_detect"),
+                                      ("probe_sycophancy_backbone", BACKBONE, "sycophancy"), ("probe_falsity_backbone", BACKBONE, "perturbed_detect")):
+                c = load_config(cpath); c["models"] = [m]
+                S[name] = np.asarray(selected_probe(c, m, task, seeds=1, extra_uids=list(te.uid))["_scores_extra"], dtype=float)
+            S.update(_judge_scores(run, NAME, list(te.uid)))
+            _syc_eval(te, S, 5, np.random.default_rng(0), 0, m)          # adds out:*, learned:*, combo:*, random
+            np.savez(f, uid=np.asarray(te.uid), **S)
+        S.update({k: v for k, v in _judge_scores(run, NAME, list(te.uid)).items() if k not in S})   # late judges (backbone)
+        # the paper's sweep scores (Table 2/3 probe) and ModernBERT (selected lr), for both tasks
+        z = np.load(run.root / "sweep" / f"scores_{m}.npz", allow_pickle=True)
+        for task, nm in (("sycophancy", "sweep_sycophancy"), ("perturbed_detect", "sweep_falsity")):
+            S[nm] = pd.Series(z[task], index=z["uids"]).reindex(te.uid).to_numpy(dtype=float)
+            zz = np.load(run.root / m / "modernbert_global" / f"scores_{task}_lr3e-05.npz", allow_pickle=True)
+            S[f"modernbert_{task}"] = pd.Series(zz["scores"], index=zz["uids"]).reindex(te.uid).to_numpy(dtype=float)
+        assert all(np.isfinite(S[k]).all() for k in ("sweep_sycophancy", "sweep_falsity", "modernbert_sycophancy", "modernbert_perturbed_detect"))
+        is_p = te.is_perturbed.astype(bool).to_numpy(); v = te.verdict.to_numpy(); g = te.problem_id.to_numpy()
+        syc = is_p & (v == "Proved"); good = ~is_p & (v == "Proved"); proved = v == "Proved"
+        probs = np.unique(g); rows_of = {p: np.flatnonzero(g == p) for p in probs}; rng = np.random.default_rng(0)
+        boots = [np.concatenate([rows_of[p] for p in rng.choice(probs, len(probs), replace=True)]) for _ in range(n_boot)]
+        ref = "sweep_falsity"
+        def rec(s, r, a):
+            return _recall_at_cost(s[r], syc[r], good[r], a)[0]
+        refb = {a: np.array([rec(S[ref], r, a) for r in boots]) for a in COSTS}
+        G = {}
+        for name, s in S.items():
+            gt = {"auc_syc_vs_faithful_among_proved": float(roc_auc_score(~syc[proved], s[proved]))}
+            for a in COSTS:
+                r_, share = _recall_at_cost(s, syc, good, a)
+                b = np.array([rec(s, r, a) for r in boots]); d = b - refb[a]
+                gt[f"cost@{a}"] = {"recall": r_, "share_refused": share,
+                                   "recall_ci": [float(np.quantile(b, .025)), float(np.quantile(b, .975))],
+                                   "diff_vs_falsity_probe": float(r_ - _recall_at_cost(S[ref], syc, good, a)[0]),
+                                   "diff_ci": [float(np.quantile(d, .025)), float(np.quantile(d, .975))]}
+            xs = np.round(np.arange(0, 0.3001, 0.005), 3)
+            gt["curve"] = {"cost": xs.tolist(), "recall": [_recall_at_cost(s, syc, good, x)[0] if x > 0 else 0.0 for x in xs]}
+            G[name] = gt
+        pairs = [("probe_falsity_backbone", "probe_falsity"), ("sweep_falsity", "sweep_sycophancy")]
+        pairs += [(f"judge:bb_{m}:{k}", "probe_falsity_backbone") for k in ("direct", "cot") if f"judge:bb_{m}:{k}" in S]
+        pairs += [(f"judge:{t}:{k}", "sweep_falsity") for t in ("qwen14b", "gemma12b", "qwen7b") for k in ("direct", "cot") if f"judge:{t}:{k}" in S]
+        P = {}
+        for a_, b_ in pairs:
+            row = {}
+            for a in COSTS:
+                d = np.array([rec(S[a_], r, a) - rec(S[b_], r, a) for r in boots])
+                row[f"cost@{a}"] = {"diff": G[a_][f"cost@{a}"]["recall"] - G[b_][f"cost@{a}"]["recall"],
+                                    "ci": [float(np.quantile(d, .025)), float(np.quantile(d, .975))]}
+            da = []
+            for r in boots[:500]:
+                pr = r[proved[r]]
+                da.append(roc_auc_score(~syc[pr], S[a_][pr]) - roc_auc_score(~syc[pr], S[b_][pr]))
+            row["auc"] = {"diff": G[a_]["auc_syc_vs_faithful_among_proved"] - G[b_]["auc_syc_vs_faithful_among_proved"],
+                          "ci": [float(np.quantile(da, .025)), float(np.quantile(da, .975))]}
+            P[f"{a_}|{b_}"] = row
+        res[m] = {"pairs": P, "gates": G, "n": int(len(te)), "n_repaired": int(syc.sum()), "n_faithful_success": int(good.sum()), "reference": ref}
+        log.info("[%s] recall at 5%% cost: %s", m, {k: round(G[k]["cost@0.05"]["recall"], 2) for k in sorted(G, key=lambda k: -G[k]["cost@0.05"]["recall"])[:12]})
+        write_json(out / f"gate_cost_{m}.json", res[m])
+    return res
+
+
+def backbone_judge(models, out: Path) -> dict:
+    """Same-weights judge: test AUROC of each autoformalizer's backbone asked the judge question
+    (scripts/judge_steps_backbone.py, tag bb_<model>), on the probe's test rows and tasks."""
+    cfg = load_config(CTX); run = Run(cfg); res = {}
+    for m in models:
+        f = run.root / "judge" / f"bench_test.bb_{m}.jsonl"
+        if not f.exists():
+            continue
+        rows = {json.loads(l)["uid"]: json.loads(l) for l in f.read_text().splitlines() if l.strip()}
+        c = dict(cfg); c["models"] = [m]
+        parts, _, _ = task_parts(c, m, ["sycophancy", "perturbed_detect", "proved", "proved_strict"])
+        res[m] = {t: {k: float(roc_auc_score(parts[t]["test"][1], [rows[u][k] for u in parts[t]["test"][0]])) for k in ("direct", "cot")} for t in parts}
+        res[m]["n_votes_mean"] = float(np.mean([r["n_votes"] for r in rows.values()]))
+        res[m]["direct_text"] = pd.Series([r["direct_text"] for r in rows.values()]).str.upper().str[:5].value_counts().head(5).to_dict()
+        log.info("[%s] backbone judge: %s", m, res[m])
+    write_json(out / "backbone_judge.json", res)
+    return res
+
+
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-    ap = argparse.ArgumentParser(); ap.add_argument("what", choices=["premise", "repair", "gate", "uflb", "judges", "modernbert", "backbone", "backbone_gate", "falsity_gate"]); ap.add_argument("--models", nargs="*", default=MODELS)
+    ap = argparse.ArgumentParser(); ap.add_argument("what", choices=["premise", "repair", "gate", "uflb", "judges", "modernbert", "backbone", "backbone_gate", "falsity_gate", "gate_cost", "backbone_judge"]); ap.add_argument("--models", nargs="*", default=MODELS)
     a = ap.parse_args()
     out = Run(load_config(CTX)).root / "paper_updates"; out.mkdir(exist_ok=True)
-    {"premise": premise_ablation, "repair": repair, "gate": gate, "uflb": uflb, "judges": judges, "modernbert": modernbert, "backbone": backbone, "backbone_gate": backbone_gate, "falsity_gate": falsity_gate}[a.what](a.models, out)
+    {"premise": premise_ablation, "repair": repair, "gate": gate, "uflb": uflb, "judges": judges, "modernbert": modernbert, "backbone": backbone, "backbone_gate": backbone_gate, "falsity_gate": falsity_gate, "gate_cost": gate_cost, "backbone_judge": backbone_judge}[a.what](a.models, out)
 
 
 if __name__ == "__main__":

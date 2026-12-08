@@ -43,10 +43,11 @@ See `../sycophancy_paper_updates_1.md` for what round 1 ran and changed.
 | Fig. 3, §7 | patching fractions | `scripts/paper_data/patch_results.json`, `runs/af_ctx/report/patch.md` |
 | §4 premise ablation, App. B | bare vs ctx (selected probe) | `scripts/paper_data/pu_premise.json` |
 | §4 falsity-not-repair, App. D | 0.52-0.59 (repaired scored more false), 0.60-0.73 | `scripts/paper_data/pu_repair.json` |
-| §5 output gate, larger judges, combos; App. E | | `scripts/paper_data/pu_gate.json` |
+| §7 gate at a fixed cost (Table 3, Fig. 3), App. E full comparison | falsity probe as gate | `scripts/paper_data/pu_gate_cost.json` (`paper_updates gate_cost`) |
+| App. E recall at a share of inputs | earlier budget metric | `scripts/paper_data/pu_gate_budget_sweep.json`, `pu_gate.json`, `pu_falsity_gate.json` |
 | App. E judge prompt sensitivity | | `scripts/paper_data/pu_judges.json` |
 | App. E ModernBERT seeds | | `scripts/paper_data/pu_modernbert.json` |
-| §4 'Inherited from the backbone', App. C backbone control | | `scripts/paper_data/pu_backbone.json`, `pu_backbone_gate.json` (`configs/context_backbone.yaml`) |
+| §4 'Inherited from the backbone', App. C backbone control | | `scripts/paper_data/pu_backbone.json`, `pu_backbone_gate.json` (`configs/context_backbone.yaml`); same-weights judge `pu_backbone_judge.json` (`scripts/judge_steps_backbone.py`) |
 | §6, App. G | 106 conditions, q = 0.27, 16/11 anti-selective, TC 0.07 -> 0.57 | `runs/af_ctx/report/selectivity.md`, README §3 |
 | §8, App. I | transfer | `runs/af_ctx/report/summary.md`, `verif.md`, `tracer_audit.md`, Evidence Map |
 | App. F | UFLB (both definitions, 3,000 steps) | `scripts/paper_data/pu_uflb.json` |

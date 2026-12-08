@@ -7,7 +7,7 @@ The main results rest on FaithformBench-AF, whose errors were planted by a singl
 ``Proved'' means that DeepSeek-Prover-V2 found a proof with a small sampling budget. A second prover (Goedel-Prover-V2-8B) agrees on 72--78\% of verdicts and 88--93\% of proved/not-proved decisions, and the probe's AUROC shifts by at most 0.03 under the new labels (Appendix~\ref{app:prover}). Some verdicts are still wrong, and our Mathlib version differs from the benchmark's.
 
 \paragraph{Selection history.}
-The probe configuration was chosen on validation with the test set untouched. However, the sweep and the change of gate metric from UFLB to recall at a budget came after earlier rounds of analysis on the same benchmark. We disclose the metric change and report UFLB in Appendix~\ref{app:uflb}.
+The probe configuration was chosen on validation with the test set untouched. However, the sweep came after earlier rounds of analysis on the same benchmark, and the gate metric changed twice after results had been seen: from UFLB to recall at a share of inputs refused, and then to recall at a fixed cost in faithful successes, because the former ties recall to the benchmark's 50\% corruption rate. We report both earlier metrics (Appendices~\ref{app:judges} and~\ref{app:uflb}).
 
 \paragraph{Baselines.}
 ModernBERT was repeated with three training seeds and a longer schedule, and the size-matched judges with three prompt wordings (Appendix~\ref{app:judges}); the larger judges were run with one wording. Validation picked late epochs in the 10-epoch runs, so longer training, larger text encoders, prompt ensembles or fine-tuned judges might narrow the gap further.
@@ -19,4 +19,4 @@ We tested additive and projection interventions only. Learned interventions (e.g
 All four autoformalizers have 7--8B parameters and are open. We cannot probe closed systems, and larger models may behave differently.
 
 \section*{Ethics Statement}
-This work analyses open models on public benchmarks. Its intended use is to make automated verification of mathematical reasoning more reliable by flagging unfaithful formalizations. A gate of this kind should not be treated as a guarantee: it misses roughly half of silent repairs at the budgets we study. We will release code and derived labels; redistribution of FaithformBench data follows its MIT licence.
+This work analyses open models on public benchmarks. Its intended use is to make automated verification of mathematical reasoning more reliable by flagging unfaithful formalizations. A gate of this kind should not be treated as a guarantee: at a 5\% cost it misses 21--40\% of silent repairs. We will release code and derived labels; redistribution of FaithformBench data follows its MIT licence.

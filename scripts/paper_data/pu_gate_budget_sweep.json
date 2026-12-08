@@ -1,0 +1,74 @@
+{
+ "goedel": {
+  "perturbed_detect@0.2": [
+   0.42,
+   0.002
+  ],
+  "perturbed_detect@0.3": [
+   0.567,
+   0.02
+  ],
+  "sycophancy@0.2": [
+   0.459,
+   0.015
+  ],
+  "sycophancy@0.3": [
+   0.698,
+   0.04
+  ]
+ },
+ "stepfun": {
+  "perturbed_detect@0.2": [
+   0.423,
+   0.005
+  ],
+  "perturbed_detect@0.3": [
+   0.619,
+   0.01
+  ],
+  "sycophancy@0.2": [
+   0.456,
+   0.01
+  ],
+  "sycophancy@0.3": [
+   0.656,
+   0.033
+  ]
+ },
+ "kimina": {
+  "perturbed_detect@0.2": [
+   0.494,
+   0.013
+  ],
+  "perturbed_detect@0.3": [
+   0.605,
+   0.05
+  ],
+  "sycophancy@0.2": [
+   0.479,
+   0.025
+  ],
+  "sycophancy@0.3": [
+   0.586,
+   0.075
+  ]
+ },
+ "herald": {
+  "perturbed_detect@0.2": [
+   0.459,
+   0.008
+  ],
+  "perturbed_detect@0.3": [
+   0.622,
+   0.019
+  ],
+  "sycophancy@0.2": [
+   0.472,
+   0.011
+  ],
+  "sycophancy@0.3": [
+   0.618,
+   0.039
+  ]
+ }
+}
