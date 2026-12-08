@@ -397,6 +397,29 @@ Recall at 2% / 5% cost; AUROC among proved outputs:
   0.2–1.3%, and the sycophancy probe 46–48% at 1.0–2.5%. The budget metric favoured the sycophancy probe only because
   it spends refusals on true steps that resemble repairs.
 
+### 11.3 Same-weights judge (backbone asked directly)
+
+`scripts/judge_steps_backbone.py` asks each backbone the same judge question as the other judges. Qwen3-8B runs
+with thinking off. R1-Distill gets an empty `<think>` block prefilled. Prover-V1.5-Base, which has no chat
+template, reads a plain-text prompt ending in "Answer:". Analysis: `paper_updates backbone_judge`; snapshot
+`scripts/paper_data/pu_backbone_judge.json`.
+
+Falsity AUROC on the test set:
+
+| backbone | judge, direct | judge, CoT | probe on its own states |
+|---|---|---|---|
+| Qwen3-8B | 0.835 | 0.911 | 0.957 |
+| R1-Distill-Qwen-7B | 0.654 | 0.867 | 0.936 |
+| Qwen2.5-Coder-7B | 0.775 | 0.854 | 0.939 |
+| Prover-V1.5-Base | 0.583 | 0.551 | 0.938 |
+
+The "knows more than it says" claim now holds within the same weights. Caveats:
+- R1-Distill usually opens with "**Step" instead of the requested word, which hurts its direct score.
+- The Prover base model is not instruction-tuned.
+
+In the gate at 5% cost, only Qwen3-8B with CoT is level with its probe (+0.06, not significant); all the others
+are significantly below.
+
 ### 11.3 Paper changes
 
 - **Title:** "Knowing Better: Autoformalizers Encode That a Step Is False, Then Silently Repair It". This is a
