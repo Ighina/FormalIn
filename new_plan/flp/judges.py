@@ -152,5 +152,6 @@ def probe_vs_judge(cfg: dict, n_boot: int = 1000, extras_dir: str = "extras", mo
                 d = np.array([roc_auc_score(y[b], s[b]) - roc_auc_score(y[b], jj[b]) for b in boots])
                 out.setdefault(m, {}).setdefault(t, {})[j] = {"probe": float(roc_auc_score(y, s)), "judge": float(roc_auc_score(y, jj)), "diff": float(roc_auc_score(y, s) - roc_auc_score(y, jj)),
                                                              "ci": [float(np.quantile(d, 0.025)), float(np.quantile(d, 0.975))]}
+    (R / "judges").mkdir(exist_ok=True)
     (R / "judges" / ("probe_vs_judge.json" if extras_dir == "extras" else f"probe_vs_judge_{extras_dir}.json")).write_text(json.dumps(out, indent=1))
     return {m: {t: {j: f"{v['probe']:.3f} vs {v['judge']:.3f}: {v['diff']:+.3f} [{v['ci'][0]:+.3f}, {v['ci'][1]:+.3f}]" for j, v in x.items()} for t, x in r.items()} for m, r in out.items()}
