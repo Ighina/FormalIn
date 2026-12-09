@@ -1,0 +1,29 @@
+{
+ "before": {
+  "val/synth/step_last": -0.425,
+  "val/synth/prompt_last": -33.192,
+  "val/synth/step_mean": -1.226,
+  "val/raw/random": 0.044,
+  "pilot/vec_ctx_pilot_stepfun_prompt_last": -48.25,
+  "pilot/vec_ctx_pilot_stepfun_step_last": -1.846,
+  "pilot/vec_ctx_pilot_stepfun_step_mean": -1.759
+ },
+ "epoch1": {
+  "val/synth/step_last": 0.522,
+  "val/synth/prompt_last": 0.232,
+  "val/synth/step_mean": 0.509,
+  "val/raw/random": 0.412,
+  "pilot/vec_ctx_pilot_stepfun_prompt_last": -0.064,
+  "pilot/vec_ctx_pilot_stepfun_step_last": 0.232,
+  "pilot/vec_ctx_pilot_stepfun_step_mean": 0.313
+ },
+ "epoch2": {
+  "val/synth/step_last": 0.541,
+  "val/synth/prompt_last": 0.273,
+  "val/synth/step_mean": 0.529,
+  "val/raw/random": 0.422,
+  "pilot/vec_ctx_pilot_stepfun_prompt_last": -0.001,
+  "pilot/vec_ctx_pilot_stepfun_step_last": 0.258,
+  "pilot/vec_ctx_pilot_stepfun_step_mean": 0.337
+ }
+}

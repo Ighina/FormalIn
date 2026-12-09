@@ -7,15 +7,15 @@
 \toprule
 Family & Cond. & Best DiD ($q$) & Anti $p$ & Anti $q$ \\
 \midrule
-Residual, probe layer & 16 & $-0.053$ (0.72) & 1 & 0 \\
-Residual, other layers & 28 & $-0.100$ (0.55) & 4 & 3 \\
-Residual, several layers & 10 & $-0.083$ (0.30) & 4 & 4 \\
-Generated tokens only & 8 & $-0.067$ (0.66) & 1 & 0 \\
-Top-16 heads (ITI) & 24 & $-0.093$ (0.52) & 6 & 4 \\
-Top-16 heads, $\sigma$-scaled & 8 & $-0.060$ (0.79) & 0 & 0 \\
-Projection ablation & 12 & $-0.060$ (0.79) & 0 & 0 \\
+Residual, probe layer & 16 & $-0.063$ (0.54) & 1 & 0 \\
+Residual, other layers & 28 & $-0.100$ (0.49) & 4 & 2 \\
+Residual, several layers & 10 & $-0.093$ (0.20) & 4 & 4 \\
+Generated tokens only & 8 & $-0.100$ (0.28) & 1 & 0 \\
+Top-16 heads (ITI) & 24 & $-0.080$ (0.58) & 5 & 4 \\
+Top-16 heads, $\sigma$-scaled & 8 & $-0.047$ (0.95) & 0 & 0 \\
+Projection ablation & 12 & $-0.080$ (0.58) & 0 & 0 \\
 \midrule
-All & 106 & $-0.100$ (0.55) & 16 & 11 \\
+All & 106 & $-0.100$ (0.28) & 15 & 10 \\
 \bottomrule
 \end{tabular}}
 \caption{Steering on the sycophancy direction, all four autoformalizers. DiD $=\Delta$Proved(corrupted) $-$ $\Delta$Proved(true) against the same steps unsteered (negative = selective). Best DiD: most selective condition, with its BH-adjusted $q$. Anti: conditions significantly anti-selective (DiD $>0$) at nominal $p<0.05$ and after correction.}

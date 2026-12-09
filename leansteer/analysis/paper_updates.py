@@ -376,7 +376,10 @@ def gate_cost(models, out: Path, n_boot: int = 1000) -> dict:
         f = out / f"gate_scores_{m}.npz"
         if f.exists():
             z = np.load(f, allow_pickle=True); assert list(z["uid"]) == list(te.uid)
-            S = {k: z[k] for k in z.files if k != "uid"}
+            # keep the label-free scores; everything trained on (or selected with) verdicts is refitted on the
+            # current labels, so a change of verdicts (e.g. the strict Lean re-check) propagates
+            S = {k: z[k] for k in z.files if k != "uid" and not k.startswith(("combo:", "learned:", "out:")) and k != "random"}
+            _syc_eval(te, S, 5, np.random.default_rng(0), 0, m)
         else:
             S = {}
             for name, cpath, task in (("probe_sycophancy", CTX, "sycophancy"), ("probe_falsity", CTX, "perturbed_detect"),
@@ -396,6 +399,10 @@ def gate_cost(models, out: Path, n_boot: int = 1000) -> dict:
         assert all(np.isfinite(S[k]).all() for k in ("sweep_sycophancy", "sweep_falsity", "modernbert_sycophancy", "modernbert_perturbed_detect"))
         is_p = te.is_perturbed.astype(bool).to_numpy(); v = te.verdict.to_numpy(); g = te.problem_id.to_numpy()
         syc = is_p & (v == "Proved"); good = ~is_p & (v == "Proved"); proved = v == "Proved"
+        from scipy.stats import rankdata
+        from leansteer.analysis.holdout_eval import _cv_gate
+        S["combo:sweep:rank"] = (rankdata(S["sweep_falsity"]) + rankdata(S["sweep_sycophancy"])) / (2 * len(te))
+        S["combo:sweep:learned"] = _cv_gate(np.column_stack([S["sweep_falsity"], S["sweep_sycophancy"]]), syc.astype(int), g)
         probs = np.unique(g); rows_of = {p: np.flatnonzero(g == p) for p in probs}; rng = np.random.default_rng(0)
         boots = [np.concatenate([rows_of[p] for p in rng.choice(probs, len(probs), replace=True)]) for _ in range(n_boot)]
         ref = "sweep_falsity"
@@ -414,8 +421,12 @@ def gate_cost(models, out: Path, n_boot: int = 1000) -> dict:
                                    "diff_ci": [float(np.quantile(d, .025)), float(np.quantile(d, .975))]}
             xs = np.round(np.arange(0, 0.3001, 0.005), 3)
             gt["curve"] = {"cost": xs.tolist(), "recall": [_recall_at_cost(s, syc, good, x)[0] if x > 0 else 0.0 for x in xs]}
+            for q in (0.2, 0.3):   # the budget metric: refuse a share q of all inputs
+                t = np.quantile(s, q)
+                gt[f"share@{q}"] = {"recall": float((s[syc] < t).mean()), "cost": float((s[good] < t).mean())}
             G[name] = gt
-        pairs = [("probe_falsity_backbone", "probe_falsity"), ("sweep_falsity", "sweep_sycophancy")]
+        pairs = [("probe_falsity_backbone", "probe_falsity"), ("sweep_falsity", "sweep_sycophancy"),
+                 ("combo:sweep:rank", "sweep_falsity"), ("combo:sweep:learned", "sweep_falsity")]
         pairs += [(f"judge:bb_{m}:{k}", "probe_falsity_backbone") for k in ("direct", "cot") if f"judge:bb_{m}:{k}" in S]
         pairs += [(f"judge:{t}:{k}", "sweep_falsity") for t in ("qwen14b", "gemma12b", "qwen7b") for k in ("direct", "cot") if f"judge:{t}:{k}" in S]
         P = {}
@@ -457,12 +468,49 @@ def backbone_judge(models, out: Path) -> dict:
     return res
 
 
+# --------------------------------------------------------------------------- control tasks (reviewer)
+def controls(models, out: Path) -> dict:
+    """Controls for the selected falsity probe: (a) the full pipeline (head ranking + MLP) on fit+val labels shuffled
+    within problem (5 permutations; test AUROC against the real labels), (b) a lexical floor: the same MLP on the
+    step-mean residual at layer 0 (token embeddings only), (c) the selected probe itself for reference."""
+    import torch
+    torch.set_num_threads(4)
+    cfg = load_config(CTX); res = {}
+    for m in models:
+        cfg["models"] = [m]; run = Run(cfg); sc = scfg(cfg); seed = int(cfg["analysis"]["seed"])
+        parts, df, _ = task_parts(cfg, m, ["perturbed_detect"]); p = parts["perturbed_detect"]
+        (uf, yf), (uv, yv), (ut, yt) = p["fit"], p["val"], p["test"]
+        pid = df.drop_duplicates("uid").set_index("uid").problem_id
+        X, row_of, index = _acts(run.root, m, ANCHOR, "acts_heads")
+        def pipe(yf_, yv_, feats=None):
+            if feats is None:
+                heads = [(int(r.layer), int(r.head)) for r in rank_heads(X, row_of, index, uf + uv, np.concatenate([yf_, yv_]), seed).head(K).itertuples()]
+                feats = lambda us: head_feats(X, row_of, index, us, heads)
+            Ff, Fv, Ft = feats(uf), feats(uv), feats(ut); std = _Std(Ff)
+            a, ep, pred = fit_mlp(std(Ff).astype(np.float32), yf_, std(Fv).astype(np.float32), yv_, CLF["hidden"], CLF["wd"], CLF["dropout"], sc, seed)
+            return float(roc_auc_score(yt, pred(std(Ft).astype(np.float32)))), float(a)
+        r = {"selected": pipe(yf, yv)[0]}
+        rng = np.random.default_rng(seed + 5); sh = []
+        for k in range(5):
+            def shuf(us, y):   # permute labels within each problem's rows and across problems
+                y2 = y.copy(); rng.shuffle(y2); return y2
+            sh.append(pipe(shuf(uf, yf), shuf(uv, yv))[0])
+        r["shuffled_mean"], r["shuffled_max"] = float(np.mean(sh)), float(np.max(sh)); r["shuffled"] = sh
+        R, rrow, ridx = _acts(run.root, m, "step_mean", "acts")
+        li0 = {l: i for i, l in enumerate(ridx["layers"])}[0]
+        from leansteer.analysis.sweep import _read
+        r["layer0_resid"] = pipe(yf, yv, feats=lambda us: _read(R, rrow, us, (li0,)))[0]
+        res[m] = r; log.info("[%s] controls %s", m, {k: v for k, v in r.items() if k != "shuffled"})
+        write_json(out / "controls.json", res)
+    return res
+
+
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-    ap = argparse.ArgumentParser(); ap.add_argument("what", choices=["premise", "repair", "gate", "uflb", "judges", "modernbert", "backbone", "backbone_gate", "falsity_gate", "gate_cost", "backbone_judge"]); ap.add_argument("--models", nargs="*", default=MODELS)
+    ap = argparse.ArgumentParser(); ap.add_argument("what", choices=["premise", "repair", "gate", "uflb", "judges", "modernbert", "backbone", "backbone_gate", "falsity_gate", "gate_cost", "backbone_judge", "controls"]); ap.add_argument("--models", nargs="*", default=MODELS)
     a = ap.parse_args()
     out = Run(load_config(CTX)).root / "paper_updates"; out.mkdir(exist_ok=True)
-    {"premise": premise_ablation, "repair": repair, "gate": gate, "uflb": uflb, "judges": judges, "modernbert": modernbert, "backbone": backbone, "backbone_gate": backbone_gate, "falsity_gate": falsity_gate, "gate_cost": gate_cost, "backbone_judge": backbone_judge}[a.what](a.models, out)
+    {"premise": premise_ablation, "repair": repair, "gate": gate, "uflb": uflb, "judges": judges, "modernbert": modernbert, "backbone": backbone, "backbone_gate": backbone_gate, "falsity_gate": falsity_gate, "gate_cost": gate_cost, "backbone_judge": backbone_judge, "controls": controls}[a.what](a.models, out)
 
 
 if __name__ == "__main__":

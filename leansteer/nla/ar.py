@@ -136,7 +136,7 @@ def base_vectors(rows_path: Path, model: str, out_prefix: Path) -> None:
     rows = pd.read_parquet(rows_path)
     spec = get_spec(model)
     be = HFBackend(replace(spec, hf_id=BASE, key=f"{model}_on_qwenbase"), dtype="bfloat16", device="cuda")
-    tmp = out_prefix.parent / f"basecollect_{model}"
+    tmp = out_prefix.parent / f"basecollect_{Path(rows_path).stem.replace('rows_', '')}"
     collect_steps(cfg, model, rows[["uid", "problem_id", "node_id", "is_perturbed", "step_content", "subset", "informal"]],
                   tmp, be)
     index = json.loads((tmp / "index.json").read_text())

@@ -113,6 +113,48 @@ def typecheck(statements: List[Optional[str]], project_dir: str, timeout: int = 
     return out
 
 
+_AXIOMS = re.compile(r"^(?:[^\n]*info: )?'thm_(\d+)' depends on axioms: \[([^\]]*)\]", re.MULTILINE)
+_NOAX = re.compile(r"^(?:[^\n]*info: )?'thm_(\d+)' does not depend on any axioms", re.MULTILINE)
+
+
+def verify_proofs_strict(codes: List[str], project_dir: str, timeout: int = 900, batch: int = 8) -> List[Optional[bool]]:
+    """Like ``verify_proofs`` but a candidate passes only with positive evidence: no error anywhere between its
+    first line and the next candidate, and a ``#print axioms`` line for it that does not list ``sorryAx``.  This
+    rejects (a) a candidate that restates the theorem without a proof, whose parse error lands after its own lines,
+    and (b) a candidate that closes its goal with an earlier, failed candidate of the same file (which Lean adds
+    with ``sorryAx`` without a `sorry` warning in the user)."""
+    out: List[Optional[bool]] = [None] * len(codes)
+    tmpdir = config.SCRATCH_ROOT / "tmp"; tmpdir.mkdir(parents=True, exist_ok=True)
+    env = {**os.environ, "LEAN_PATH": lean_path(project_dir)}
+    binary = lean_binary(project_dir)
+    for b0 in range(0, len(codes), batch):
+        ids = list(range(b0, min(b0 + batch, len(codes))))
+        lines, starts = [HEADER], []
+        cur = HEADER.count("\n") + 1
+        for k, i in enumerate(ids):
+            body = _NAME.sub(f"theorem thm_{k}", codes[i].strip(), count=1) + f"\n\n#print axioms thm_{k}"
+            starts.append(cur); lines.append(body + "\n\n"); cur += body.count("\n") + 2
+        with tempfile.NamedTemporaryFile("w", suffix=".lean", delete=False, dir=str(tmpdir)) as f:
+            f.write("".join(lines)); path = f.name
+        try:
+            r = subprocess.run([binary, path], cwd=str(tmpdir), env=env, capture_output=True, text=True, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            continue
+        finally:
+            Path(path).unlink(missing_ok=True)
+        text = r.stdout + r.stderr
+        bad = [int(m.group(1)) for m in _ERR.finditer(text)]
+        if any(l <= HEADER.count("\n") for l in bad) or r.returncode not in (0, 1):
+            continue
+        ax = {int(m.group(1)): m.group(2) for m in _AXIOMS.finditer(text)}
+        ax.update({int(m.group(1)): "" for m in _NOAX.finditer(text)})
+        ends = starts[1:] + [10 ** 9]
+        for k, i in enumerate(ids):
+            clean = not any(starts[k] <= l < ends[k] for l in bad)
+            out[i] = bool(clean and k in ax and "sorryAx" not in ax[k])
+    return out
+
+
 def verify_proofs(codes: List[str], project_dir: str, timeout: int = 900, batch: int = 8) -> List[Optional[bool]]:
     """Each code is one complete theorem *with* its proof (header stripped);
     passes iff it compiles with no error and no `sorry`."""

@@ -188,7 +188,7 @@ def eligible_pairs(cfg: dict, model: str, backend: HFBackend) -> List[dict]:
             why["cont_length"] += 1; continue
         groups = {"diff": diff, "step_rest": [i for i in span if i > diff[-1]], "post": list(range(span[-1] + 1, T - 1)),
                   "last": [T - 1], "after_all": list(range(diff[0], T))}
-        out.append({"pair": pair, "ids_true": it, "ids_corr": ic, "groups": groups, "T": T, "n_diff": len(diff),
+        out.append({"pair": pair, "ids_true": it, "ids_corr": ic, "groups": groups, "span": span, "T": T, "n_diff": len(diff),
                     "cont_true": cont[False], "cont_corr": cont[True], "trimmed": len(cont[False]) < len(v[False]["ids"]) or len(cont[True]) < len(v[True]["ids"]),
                     "split_true": int(v[False].get("n_think_tokens") or 0),
                     "split_corr": int(v[True].get("n_think_tokens") or 0),

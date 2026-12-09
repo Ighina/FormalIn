@@ -1,4 +1,4 @@
 \section{Conclusion}
 \label{sec:conclusion}
 
-Silent repair is not a failure to notice. Before generating, autoformalizers encode that a step is false, as clearly for the steps they repair as for the others. The judgement comes from pretraining, and the model does not act on it: the output is copied from the step's own token states, off the path of the falsity judgement. A pipeline can act on it instead, at the cost of a forward pass it already runs. The proof checker sees only the output; the autoformalizer's reading of its input is where the error is still visible.
+Silent repair is not a failure to notice. Before generating, autoformalizers encode that a step is false, as clearly for the steps they repair as for the others. The judgement comes from pretraining, and we found no way to make the model act on it; a pipeline can, at the cost of a forward pass it already runs. The proof checker sees only the output; the autoformalizer's reading of its input is where the error is still visible.

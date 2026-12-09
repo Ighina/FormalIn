@@ -475,6 +475,110 @@ are significantly below.
 E judges and ModernBERT, F UFLB, G steering, H prover robustness, I transfer. Some section references earlier in
 this report use the letters of the time they were written.
 
+## 12. Review round (Claude review comments) — 2026-12-09
+
+LoRA-fine-tuned judge: on hold, as you asked. Two background experiments are still running (step-token
+patching/steering on the selected probe's heads; a held-out corruption recipe); §12.6 lists them.
+
+### 12.1 A bug in our Lean checker, now fixed — all numbers re-run
+
+Validating silent repairs (§12.2) surfaced false "Proved" verdicts. `lean.check_decls` passed a declaration when no
+error fell inside its own line range, so:
+- a candidate that only restates the theorem, with no `:=` and no proof, passed: its parse error lands after its own
+  lines. I reproduced it: `theorem (x : ℕ) (h : x = 32) : x = 36` with no proof "passes" when checked last or alone;
+- a candidate could close its goal with an earlier *failed* candidate in the same file. Lean adds a failed
+  declaration with `sorryAx`, and the caller gets no "uses sorry" warning.
+
+Fix: `lean.verify_proofs_strict` appends `#print axioms thm_k` after each candidate. A pass now requires an
+error-free range up to the next candidate *and* an axioms line without `sorryAx`. I tested it on both failure
+modes plus genuine proofs. `scripts/strict_reverify.py` re-decided every Proved/Refuted statement of our own prover
+runs in `af_ctx`: 16 directories, about 2–4% of Proved statements flipped. The originals are kept as
+`verified_lenient.json` and `runs/af_ctx/lenient_backup/`. FaithformBench's own labels (training and Table 2) do not
+come from our checker and are unaffected.
+
+What changed in the paper (gate set: 3,000 held-out steps per model):
+- silent repairs 305/215/263/246 → **293/203/237/232**; faithful successes 1030/829/682/647 → 1015/809/651/624;
+- falsity-probe gate at 5% cost **58–78%** (was 60–79%), 54–67% at 2%, AUC 0.92–0.95 (unchanged);
+- falsity vs sycophancy probe +0.01 to +0.08 at 5% cost; adding sycophancy gains nothing significant (−0.07 to +0.08);
+- Qwen2.5-7B: 53–54% direct, 69–74% CoT (its AUROC is significantly lower than the probe's in every model);
+- single-answer 12–14B judges: AUROC lower in all 8 comparisons, significantly in 5 (was 7); 14B CoT 84–88%,
+  +0.08 to +0.29, AUROC no higher (significantly lower for StepFun);
+- steering: still 0 of 106 conditions selective; 15 anti-selective at nominal p, 10 after correction (was 16/11);
+  the Kimina rates quoted in §6 are unchanged;
+- second prover: agreement unchanged (72–78% / 88–93%), probe AUROC shift ≤0.04 (was 0.03);
+- vacuity: corrupted 5–17% (unchanged), true 1–5% (was 3–7%), so "three times", not "twice";
+- transfer gates, benchmark probe applied unchanged: 17–39% (was 19–36%).
+
+### 12.2 What a "silent repair" actually is (LLM-annotated — please check)
+
+A subagent (Claude) annotated 25 silent repairs per model, sampled with seed 0 from the held-out set. File:
+`runs/af_ctx/ext_bench_holdout/silent_repair_validation.csv`; a blank version for your own annotation is
+`silent_repair_validation_blank.csv`.
+
+| | n |
+|---|---|
+| statement gives the corrected claim (**repaired**) | 25 |
+| drops the wrong part without correcting it (**weakened**) | 26 |
+| **vacuous** (contradictory hypotheses, hypothesis = conclusion, existential with witness) | 26 |
+| formalizes a premise or another claim (**unrelated**) | 9 |
+| corruption is not actually false | 6 |
+| states the false claim faithfully (checker artefacts, now fixed; or ℕ truncation) | 8 |
+
+**This matters for the framing.** The paper said the model "writes the *correct* statement instead". In about
+three quarters of cases it writes *some* provable statement that is not what the step claimed. I changed:
+- the intro, to "a true statement — the corrected claim, or more often a weakened or vacuous one";
+- §3, to define silent repair operationally, with the breakdown and a `\note` flagging that the annotation is
+  LLM-made;
+- the appendix, with a paragraph on what a silent repair is.
+
+The gate's target (corrupted & Proved) is unchanged. But **the title ("…Then Silently Repair It") and the word
+"repair" overclaim.** Options: keep the term with the explicit definition (my default for now), or rename, e.g.
+"silent rescue" or "certified unfaithfulness". Your call; it is the one framing decision this round leaves open.
+
+### 12.3 Control tasks (Hewitt & Liang)
+
+`paper_updates controls` → `pu_controls.json`. The full falsity pipeline (head ranking + MLP) refitted on shuffled
+labels scores 0.500–0.507 (5 permutations, max 0.521). An MLP on layer-0 step-mean token embeddings scores
+0.540–0.543. The selected probe scores 0.875–0.935. One sentence in §4, a paragraph in Appendix A.
+
+### 12.4 Smaller reviewer items
+
+- ModernBERT left truncation: 0.02% of inputs exceed 512 tokens (median 77). Noted in Limitations.
+- Natural-error repair rates are now in §8: 8–20% (ProcessBench) and 8–24% (PRM800K) of false steps are formalized
+  and proved, against 14–20% on held-out corrupted benchmark steps.
+- Refusal precision at realistic prevalence, a new Limitations paragraph: at 2% cost, 35–41% of refusals are silent
+  repairs if they are 2% of proved outputs, and 75–79% at 10%. The benchmark's prevalence is 20–27%.
+  `pu_gate_precision.json`.
+- Qwen2.5-7B CoT (69–74% at 5%) is now in §5.
+- Table 2 caption: ModernBERT's falsity spread is training variance on identical data.
+- Abstract and intro: ModernBERT "0.58–0.72", not "at most 0.74".
+- Qwen7B sycophancy range 0.841–0.852.
+- Backbone table: the caption says it uses seed-0 refits; Table 3 uses sweep scores.
+- "a previous version" / "an earlier round" rephrased.
+- "does not act on it" softened to "we find no sign that it acts on it" / "we found no way to make the model act on it".
+- Three of four models descend from Qwen: Limitations.
+- Page budget: the transfer table moved to Appendix I; the "other labels" paragraph and the conclusion were shortened.
+  Main text is 8 pages with drafting notes off.
+
+### 12.5 NLA (E0b–E2): negative, stopping here
+
+Details are in `NLA_plan.md` (Results). The verbalizations read falsity at 0.50–0.64 AUROC, against 0.88–0.94 for
+the probe. The plain Qwen2.5-7B base gives a comparable signal (Kimina 0.615 vs 0.566 for the autoformalizer). I
+recommend not running E3–E5 or GRPO; at most one appendix sentence.
+
+### 12.6 Still running
+
+- **Step-token patching/steering** (`leansteer/run/steptok.py`, gpuq `steptok-<model>`):
+  - directions are class means of the selected probe's own 64 heads (step-mean), as the reviewer asked;
+  - patching edits those heads at the step tokens: full, direction-only, and random-direction controls, on 200
+    held-out pairs;
+  - steering pushes along / against the direction, ablates it, or applies a random direction, at the step tokens
+    only, on 500 pairs.
+  - It is queued behind other GPU jobs. When it finishes: prove the new statements (`steptok statements` →
+    `prove-custom-*`), then update §6/§7.
+- **Held-out corruption recipe** (background agent): Gemma-3-12B typed edits; the selected probe applied unchanged
+  and refitted; repair rate and gate numbers. I told it to verify proofs with the strict checker.
+
 ## Things to be aware of
 
 - **Anonymity.** FaithformBench (Cornish, Ghinassi, et al., 2026) is your own paper, and the dataset is hosted under
@@ -482,7 +586,7 @@ this report use the letters of the time they were written.
   `ighina/FaithformBench` repositories in the submission. Also check ARR's policy on preprints of the same authors.
 - **Still on the earlier probe, by design:**
   - The steering directions. The interventions were run once; the appendix now says so.
-  - The transfer gates on PRM800K and ProcessBench (§8, "19–36% caught"). Rerunning these would need head
+  - The transfer gates on PRM800K and ProcessBench (§8, now "17–39% caught" after the strict re-check). Rerunning these would need head
     activations for the external sets. This was not a to-do; it is a candidate for round 2 if a reviewer-proof
     §8 matters.
 - **Page budget.** The new results added text, so I trimmed §2, §4 and §5 to keep the main text at 8 pages. There is

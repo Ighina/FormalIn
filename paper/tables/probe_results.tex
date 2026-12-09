@@ -31,6 +31,6 @@ Task & Model & $n_{\text{test}}$ & Probe [95\% CI] & ModernBERT & Qwen2.5-7B & L
  & \textit{mean} & & 0.924 & 0.611 & 0.779 & 0.659 \\
 \bottomrule
 \end{tabular}
-\caption{Test AUROC on FaithformBench-AF (354 held-out problems). The probe reads the autoformalizer's attention heads over the premises and step \emph{before} any output is generated; one configuration is shared by all four models. ModernBERT is fine-tuned per model and task on the same training problems; the judges are size-matched to the autoformalizers and score $\log P(\textsc{true})-\log P(\textsc{false})$. Judge and ModernBERT scores for the falsity task do not depend on the autoformalizer. Intervals: bootstrap over test problems. Bold: best in row.}
+\caption{Test AUROC on FaithformBench-AF (354 held-out problems). The probe reads the autoformalizer's attention heads over the premises and step \emph{before} any output is generated; one configuration is shared by all four models. ModernBERT is fine-tuned per model and task on the same training problems; the judges are size-matched to the autoformalizers and score $\log P(\textsc{true})-\log P(\textsc{false})$. Judge and ModernBERT scores for the falsity task do not depend on the autoformalizer's weights; ModernBERT is trained separately per model on identical falsity data, so its falsity spread is training variance (Appendix~\ref{app:mb}). Intervals: bootstrap over test problems. Bold: best in row.}
 \label{tab:probe}
 \end{table*}

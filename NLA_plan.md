@@ -234,3 +234,43 @@ in §4 and, if E4 works, one in §6. Each needs an equal cut.
 - Bazzani & Mossing, *Evaluating and Improving Natural Language Autoencoders* (arXiv 2611.19507), code https://github.com/mbazzani/nla-release
 - Šekrst & Geld, *Natural Language Autoencoders Identify Without Explaining* (arXiv 2610.32691)
 - Hewitt & Liang (2019), control tasks for probes (already in `custom.bib` as `hewitt2019control`).
+
+---
+
+## Results (2026-12-09): E0b, E1, E2 — negative; E3–E5 not run
+
+Setup: kitft Qwen2.5-7B L20 activation verbalizer (AV) / reconstructor (AR); Kimina and StepFun (both Qwen2.5-7B
+derived); the AR was adapted per model on decontaminated synthetic OpenR1 text (`leansteer/nla/adapt.py`), K=8
+verbalizations per vector, blind scoring by Qwen2.5-14B (tag q14). Snapshot: `scripts/paper_data/nla_e1_q14.json`.
+
+**E0b (fidelity after AR adaptation, pilot FVE):** Kimina step_last 0.32 / step_mean 0.40 / prompt_last 0.31;
+StepFun 0.26 / 0.34 / 0.00. The verbalizations keep part of the vector, but far from all of it.
+
+**E1 (does the verbalization say the step is false?), falsity AUROC, 1 = says "error" more for corrupted steps:**
+
+| | Kimina | StepFun |
+|---|---|---|
+| NLA step_last | 0.566 | 0.639 |
+| NLA step_mean | 0.521 | 0.512 |
+| NLA prompt_last | 0.533 | 0.501 |
+| selected probe (same rows) | 0.881 | 0.940 |
+| Qwen2.5-7B judge (text) | 0.785 | 0.785 |
+| ModernBERT | 0.714 | 0.580 |
+
+**E2 controls (step_last):**
+
+| | Kimina | StepFun |
+|---|---|---|
+| autoformalizer, with premises (E1) | 0.566 | 0.639 |
+| plain Qwen2.5-7B on the same text | 0.615 | 0.554 |
+| autoformalizer, step without premises | 0.530 | 0.580 |
+
+Null vectors (set mean, noise) give near-zero error-keyword rates (0.001–0.12).
+
+**Reading.** The NLA verbalizations carry a weak falsity signal (≤0.64), far below what a linear-ish probe reads
+from the same model (0.88–0.94) and below a 7B text judge. The control that matters is negative: the *plain*
+Qwen2.5-7B base, which never saw Lean, gives a comparable signal (higher for Kimina), so what the verbalizer
+reports is not specific to the autoformalizer's representation. The falsity information the probe finds is
+present but not in a form this off-the-shelf verbalizer exposes. Recommendation: do not pursue E3–E5 or the
+GRPO stage; at most one sentence in the appendix ("an off-the-shelf natural-language autoencoder verbalizes the
+step-token state with falsity AUROC 0.52–0.64, no better than for the plain base model").

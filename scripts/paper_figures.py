@@ -168,7 +168,8 @@ def tab_probe():
               r"generated; one configuration is shared by all four models. ModernBERT is fine-tuned per "
               r"model and task on the same training problems; the judges are size-matched to the "
               r"autoformalizers and score $\log P(\textsc{true})-\log P(\textsc{false})$. Judge and "
-              r"ModernBERT scores for the falsity task do not depend on the autoformalizer. Intervals: "
+              r"ModernBERT scores for the falsity task do not depend on the autoformalizer's weights; ModernBERT is trained separately per model "
+              r"on identical falsity data, so its falsity spread is training variance (Appendix~\ref{app:mb}). Intervals: "
               r"bootstrap over test problems. Bold: best in row.}",
               r"\label{tab:probe}", r"\end{table*}"]
     (TAB / "probe_results.tex").write_text("\n".join(lines) + "\n")
@@ -459,7 +460,7 @@ def tab_backbone():
               r"\caption{Fine-tuned autoformalizer / its backbone. The selected probe (top-64 step-mean heads, MLP) is fitted "
               r"identically on both, with the autoformalizer's prompt and tokenizer and its own labels; only the weights differ. "
               r"Test AUROC, mean of three seeds. Gate R@5: \% of silent repairs caught by the falsity probe at a 5\% cost in faithful "
-              r"successes on the 3{,}000 held-out steps (seed-0 probes). Backbone judge: falsity AUROC of the backbone itself asked "
+              r"successes on the 3{,}000 held-out steps (seed-0 refits of both probes, hence slightly different from Table~\ref{tab:gate}, which uses the sweep's scores). Backbone judge: falsity AUROC of the backbone itself asked "
               r"whether the step is correct (direct / CoT), on the same test steps.}",
               r"\label{tab:backbone}", r"\end{table*}"]
     (TAB / "backbone.tex").write_text("\n".join(lines) + "\n")

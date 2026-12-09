@@ -105,6 +105,8 @@ def run_vacuity_prep(cfg: dict) -> dict:
 def run_vacuity_eval(cfg: dict) -> dict:
     run = Run(cfg); d = run.root / "vacuity"
     rows = pd.DataFrame(json.loads((d / "rows.json").read_text()))
+    vd = json.loads((run.root / f"ext_{NAME}" / "verdicts.json").read_text())   # current labels (prep may predate a re-check)
+    rows = rows[[vd.get(f"{m}|{u}") == "Proved" for m, u in zip(rows.model, rows.uid)]].reset_index(drop=True)
     ver = json.loads((d / "verified.json").read_text())
     verdict = lambda k: ver[k]["verdict"] if isinstance(k, str) and k in ver else None
     rows["v_contra"] = rows.get("contradictory").map(verdict); rows["v_unneeded"] = rows.get("unneeded").map(verdict)

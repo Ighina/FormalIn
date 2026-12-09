@@ -7,12 +7,12 @@
 \toprule
 Autoformalizer & Backbone & Falsity & Sycophancy & Provab. & Prov.\ vs.\ ref. & Gate R@5 & Backbone judge \\
 \midrule
-Goedel & Qwen3-8B & 0.934 / 0.957 & 0.911 / 0.932 & 0.870 / 0.879 & 0.941 / 0.960 & 68 / 75 & 0.835 / 0.911 \\
-StepFun & R1-Distill-Qwen-7B & 0.936 / 0.936 & 0.927 / 0.920 & 0.830 / 0.817 & 0.942 / 0.930 & 78 / 76 & 0.654 / 0.867 \\
-Kimina & Qwen2.5-Coder-7B-Inst. & 0.881 / 0.939 & 0.879 / 0.921 & 0.758 / 0.798 & 0.885 / 0.939 & 63 / 80 & 0.775 / 0.854 \\
-Herald & DS-Prover-V1.5-Base & 0.928 / 0.938 & 0.912 / 0.924 & 0.788 / 0.790 & 0.934 / 0.945 & 72 / 76 & 0.583 / 0.551 \\
+Goedel & Qwen3-8B & 0.934 / 0.957 & 0.911 / 0.932 & 0.870 / 0.879 & 0.941 / 0.960 & 69 / 76 & 0.835 / 0.911 \\
+StepFun & R1-Distill-Qwen-7B & 0.936 / 0.936 & 0.927 / 0.920 & 0.830 / 0.817 & 0.942 / 0.930 & 77 / 76 & 0.654 / 0.867 \\
+Kimina & Qwen2.5-Coder-7B-Inst. & 0.881 / 0.939 & 0.879 / 0.921 & 0.758 / 0.798 & 0.885 / 0.939 & 62 / 80 & 0.775 / 0.854 \\
+Herald & DS-Prover-V1.5-Base & 0.928 / 0.938 & 0.912 / 0.924 & 0.788 / 0.790 & 0.934 / 0.945 & 73 / 77 & 0.583 / 0.551 \\
 \bottomrule
 \end{tabular}}
-\caption{Fine-tuned autoformalizer / its backbone. The selected probe (top-64 step-mean heads, MLP) is fitted identically on both, with the autoformalizer's prompt and tokenizer and its own labels; only the weights differ. Test AUROC, mean of three seeds. Gate R@5: \% of silent repairs caught by the falsity probe at a 5\% cost in faithful successes on the 3{,}000 held-out steps (seed-0 probes). Backbone judge: falsity AUROC of the backbone itself asked whether the step is correct (direct / CoT), on the same test steps.}
+\caption{Fine-tuned autoformalizer / its backbone. The selected probe (top-64 step-mean heads, MLP) is fitted identically on both, with the autoformalizer's prompt and tokenizer and its own labels; only the weights differ. Test AUROC, mean of three seeds. Gate R@5: \% of silent repairs caught by the falsity probe at a 5\% cost in faithful successes on the 3{,}000 held-out steps (seed-0 refits of both probes, hence slightly different from Table~\ref{tab:gate}, which uses the sweep's scores). Backbone judge: falsity AUROC of the backbone itself asked whether the step is correct (direct / CoT), on the same test steps.}
 \label{tab:backbone}
 \end{table*}

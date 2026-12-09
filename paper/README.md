@@ -48,6 +48,10 @@ See `../sycophancy_paper_updates_1.md` for what round 1 ran and changed.
 | App. E judge prompt sensitivity | | `scripts/paper_data/pu_judges.json` |
 | App. E ModernBERT seeds | | `scripts/paper_data/pu_modernbert.json` |
 | §4 'Inherited from the backbone', App. C backbone control | | `scripts/paper_data/pu_backbone.json`, `pu_backbone_gate.json` (`configs/context_backbone.yaml`); same-weights judge `pu_backbone_judge.json` (`scripts/judge_steps_backbone.py`) |
+| §4 control tasks, App. A | shuffled labels, layer-0 embeddings | `scripts/paper_data/pu_controls.json` (`paper_updates controls`) |
+| Limitations: refusal precision vs prevalence | | `scripts/paper_data/pu_gate_precision.json` |
+| All own-prover verdicts (gate, steering, transfer, relabel, vacuity) | strict Lean check (`#print axioms`, no `sorryAx`) | `scripts/strict_reverify.py`, `lean.verify_proofs_strict`; lenient originals in `runs/af_ctx/lenient_backup/` |
+| §3/App. D what a silent repair is | 100 sampled, LLM-annotated | `runs/af_ctx/ext_bench_holdout/silent_repair_validation.csv` |
 | §6, App. G | 106 conditions, q = 0.27, 16/11 anti-selective, TC 0.07 -> 0.57 | `runs/af_ctx/report/selectivity.md`, README §3 |
 | §8, App. I | transfer | `runs/af_ctx/report/summary.md`, `verif.md`, `tracer_audit.md`, Evidence Map |
 | App. F | UFLB (both definitions, 3,000 steps) | `scripts/paper_data/pu_uflb.json` |

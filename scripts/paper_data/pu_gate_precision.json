@@ -1,0 +1,110 @@
+{
+ "goedel": {
+  "0.02": {
+   "share_corrupted_of_refused": 0.968,
+   "true_refused": 0.019,
+   "corrupted_refused": 0.577,
+   "R": 0.567,
+   "precision": {
+    "0.02": 0.366,
+    "0.05": 0.599,
+    "0.1": 0.759,
+    "0.2": 0.876
+   }
+  },
+  "0.05": {
+   "share_corrupted_of_refused": 0.926,
+   "true_refused": 0.058,
+   "corrupted_refused": 0.721,
+   "R": 0.73,
+   "precision": {
+    "0.02": 0.23,
+    "0.05": 0.435,
+    "0.1": 0.619,
+    "0.2": 0.785
+   }
+  },
+  "prev_bench": 0.224
+ },
+ "stepfun": {
+  "0.02": {
+   "share_corrupted_of_refused": 0.957,
+   "true_refused": 0.031,
+   "corrupted_refused": 0.677,
+   "R": 0.675,
+   "precision": {
+    "0.02": 0.408,
+    "0.05": 0.64,
+    "0.1": 0.789,
+    "0.2": 0.894
+   }
+  },
+  "0.05": {
+   "share_corrupted_of_refused": 0.917,
+   "true_refused": 0.071,
+   "corrupted_refused": 0.793,
+   "R": 0.778,
+   "precision": {
+    "0.02": 0.241,
+    "0.05": 0.45,
+    "0.1": 0.634,
+    "0.2": 0.796
+   }
+  },
+  "prev_bench": 0.201
+ },
+ "kimina": {
+  "0.02": {
+   "share_corrupted_of_refused": 0.953,
+   "true_refused": 0.021,
+   "corrupted_refused": 0.435,
+   "R": 0.536,
+   "precision": {
+    "0.02": 0.354,
+    "0.05": 0.585,
+    "0.1": 0.749,
+    "0.2": 0.87
+   }
+  },
+  "0.05": {
+   "share_corrupted_of_refused": 0.919,
+   "true_refused": 0.047,
+   "corrupted_refused": 0.539,
+   "R": 0.582,
+   "precision": {
+    "0.02": 0.192,
+    "0.05": 0.38,
+    "0.1": 0.564,
+    "0.2": 0.744
+   }
+  },
+  "prev_bench": 0.267
+ },
+ "herald": {
+  "0.02": {
+   "share_corrupted_of_refused": 0.968,
+   "true_refused": 0.019,
+   "corrupted_refused": 0.584,
+   "R": 0.629,
+   "precision": {
+    "0.02": 0.391,
+    "0.05": 0.624,
+    "0.1": 0.778,
+    "0.2": 0.887
+   }
+  },
+  "0.05": {
+   "share_corrupted_of_refused": 0.935,
+   "true_refused": 0.048,
+   "corrupted_refused": 0.689,
+   "R": 0.737,
+   "precision": {
+    "0.02": 0.231,
+    "0.05": 0.437,
+    "0.1": 0.621,
+    "0.2": 0.787
+   }
+  },
+  "prev_bench": 0.271
+ }
+}
