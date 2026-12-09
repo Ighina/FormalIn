@@ -112,6 +112,9 @@ Table~\ref{tab:steer} summarises the 106 sycophancy-direction conditions by fami
 \paragraph{Kimina replication.}
 At 150 steps per class, residual $\alpha{=}{+}8$ and multi-layer $\alpha{=}{+}4$ on Kimina lowered UFLB by 0.040 and 0.063 ($q=0.047$), mostly through fewer malformed outputs. At 300 steps per class, $\alpha{=}{+}4$ gave a difference-in-differences of $-0.080$ ($[-0.150,-0.010]$, $p=0.04$, $q=0.27$) and $\alpha{=}{+}6$ gave $-0.083$ ($p=0.055$), about 60\% of the first estimate and not significant after correction.
 
+\paragraph{Step-token interventions.}
+Directions are the class-mean differences of the selected probe's 64 heads (falsity labels, training split), applied at the input of each head's output projection, from the first changed token to the end of the step. \emph{Patching} (200 equal-length pairs per model) copies the true run's head outputs into the corrupted run, either whole (full) or only their component along the direction (dir), or a random 64 heads (rand). Output restored, full / dir / rand: Goedel 0.033 / 0.013 / 0.001, StepFun 0.024 / 0.000 / $-$0.002, Kimina 0.011 / $-$0.015 / $-$0.002, Herald 0.009 / $-$0.003 / 0.000; falsity feature restored 0.96--0.99 for full and dir, 0.01--0.03 for rand. \emph{Steering} (500 pairs per model, both variants, greedy, strict re-proof): push towards true or false at $\alpha\in\{2,8\}$ head standard deviations, projection ablation to the mean, and a random direction at $\alpha{=}8$, applied to the step's tokens during prefill only. Unsteered statements match the held-out generations in 92\% of steps. Against the random control, the 20 difference-in-differences of silent repair minus faithful success lie in $[-0.026, +0.048]$; the only interval excluding zero is Herald push-true at $\alpha{=}8$, $+0.048$ [0.012, 0.084], anti-selective. Several StepFun conditions differ from unsteered ($-0.05$ to $-0.07$), but so does the random direction ($-0.05$).
+
 \section{Prover Robustness}
 \label{app:prover}
 
@@ -134,16 +137,20 @@ We relabelled 1{,}500 rows per model with Goedel-Prover-V2-8B~\citep{lin2026goed
     miniF2F + Lean-WB (truth) & 0.67--0.71 & 0.64 & -- \\
     \midrule
     \multicolumn{4}{l}{\emph{Benchmark-trained probe, not refitted}} \\
+    Second recipe (truth) & 0.88--0.94 & & 0.87 \\
     PRM800K claims (truth) & 0.58--0.68 & & \\
     ProcessBench errors (truth) & 0.55--0.66 & & \\
     \bottomrule
   \end{tabular}
-  \caption{Transfer. AUROC ranges over the four autoformalizers for a probe refitted on each dataset (top) or applied unchanged (bottom). Text: ModernBERT on ProofNetVerif, TF-IDF elsewhere. Best judge: Qwen2.5-14B on ProofNetVerif, Gemma-3-12B on ProcessBench.}
+  \caption{Transfer. AUROC ranges over the four autoformalizers for a probe refitted on each dataset (top) or applied unchanged (bottom). Text: ModernBERT on ProofNetVerif, TF-IDF elsewhere. Best judge: Qwen2.5-14B on ProofNetVerif, Gemma-3-12B on ProcessBench, Qwen2.5-7B on the second recipe.}
   \label{tab:scope}
 \end{table}
 
 \paragraph{ProofNetVerif.}
 3{,}752 formalizations of 361 statements; fit on 183 statements (2{,}300 rows), test on 178 statements (1{,}452 rows, 35\% faithful). Probe AUROC: Goedel 0.881, Kimina 0.878, StepFun 0.878, Herald 0.856. Judges, direct / CoT: Qwen2.5-14B 0.855 / 0.838, Qwen2.5-7B 0.814 / 0.699, Gemma-3-12B 0.773 / 0.766, Llama-3.1-8B 0.688 / 0.645. ModernBERT 0.665, TF-IDF 0.622.
+
+\paragraph{Second corruption recipe.}
+1{,}100 true steps sampled from the 354 test problems (stratified by subset); Gemma-3-12B was asked for one minimal edit that makes the step false (number, relation, operation or condition). Edits that were identical, empty, punctuation-only or changed over 40\% of characters were rejected (greedy edit kept for 1{,}006 steps; a sampled edit was used for 38 of the final pairs). We kept 800 pairs (median edit 2.3\% of characters; 455 number, 301 relation, 44 operation edits as labelled by the generator; the edits are not checked for falsity). Activations re-collected for the true steps match the benchmark store (median cosine 1.000). Each autoformalizer formalized all 1{,}600 rows greedily, labelled by the strict prover check. Unchanged-probe falsity AUROC [95\% CI]: Goedel 0.936 [0.925, 0.947], StepFun 0.941 [0.930, 0.952], Kimina 0.881 [0.866, 0.897], Herald 0.925 [0.913, 0.937]; a probe refitted on the new rows (five-fold by problem) 0.86--0.92. By edit type: number 0.93--0.97, relation 0.83--0.91, operation 0.70--0.87. Silent-repair rates are 13.5--19.5\% (156--217 per model). As a gate the unchanged probe catches 57--68\% / 65--80\% at 2\% / 5\% cost, with AUROC among proved outputs 0.92--0.95, the highest of all gates for every model; Qwen2.5-7B with CoT catches 59--65\% / 69--76\%, AUROC 0.84--0.87. Within corrupted steps, repaired and other steps score alike (0.52--0.60). The LoRA-tuned judge reads this set at 0.977.
 
 \paragraph{ProcessBench natural errors.}
 800 erroneous and 800 correct paragraphs from 1{,}158 problems not in FaithformBench (length and position alone: AUROC 0.51 / 0.50). Refitted probe: Goedel 0.80, StepFun 0.74, Kimina 0.67, Herald 0.71. Judges: Qwen2.5-7B 0.68, Llama-3.1-8B 0.66, Gemma-3-12B 0.82, Qwen2.5-14B 0.80.

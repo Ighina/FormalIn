@@ -1,15 +1,14 @@
 \section{Scope: Where the Signal Transfers}
 \label{sec:scope}
 
-FaithformBench's corruptions come from one recipe, so we test how far the finding extends. Appendix~\ref{app:scope} gives details and a summary (Table~\ref{tab:scope}).
-
-
+\paragraph{A second corruption recipe.}
+FaithformBench's corruptions come from one recipe (details for this section: Appendix~\ref{app:scope}, Table~\ref{tab:scope}). On 800 new pairs from the test problems, corrupted by a different generator and prompt (Gemma-3-12B, minimal single edits) and formalized and proved afresh, the unchanged benchmark probe scores as on the benchmark (0.88--0.94), above the Qwen2.5-7B judge (0.87), and as a gate catches 65--80\% of silent repairs at 5\% cost.
 
 \paragraph{Human labels.}
-ProofNetVerif~\citep{poiroux2025reliable} pairs ProofNet statements with formalizations from \emph{other} systems, labelled by humans as faithful or not (3{,}752 pairs; split by statement). Here the autoformalizer reads a statement and a candidate formalization that someone else wrote. A refitted probe on its states reaches 0.86--0.88 AUROC, against 0.67 for ModernBERT, 0.81 for the Qwen2.5-7B judge and 0.86 for Qwen2.5-14B.
+On ProofNetVerif~\citep{poiroux2025reliable}, where the autoformalizer reads a statement and another system's formalization labelled by humans as faithful or not (3{,}752 pairs; split by statement), a refitted probe reaches 0.86--0.88 AUROC, against 0.67 for ModernBERT, 0.81 for the Qwen2.5-7B judge and 0.86 for Qwen2.5-14B.
 
 \paragraph{Natural errors and other corpora.}
-On genuine erroneous steps from ProcessBench solutions outside FaithformBench, refitted probes read truth at 0.67--0.80, against 0.59 for TF-IDF and 0.66--0.82 for judges. On PRM800K~\citep{lightman2024verify} claim-level steps they reach 0.74--0.85, against 0.63 for TF-IDF. Silent repair is not an artefact of planted errors: of the false steps in these two sets, 8--20\% and 8--24\% are formalized and proved, against 14--20\% of corrupted held-out benchmark steps. On full miniF2F~\citep{zheng2022minif2f} and Lean-Workbook~\citep{ying2024leanworkbook} problems with planted corruptions but no premises, they reach 0.67--0.71, against 0.64.
+On genuine erroneous steps from ProcessBench solutions outside FaithformBench, refitted probes read truth at 0.67--0.80, against 0.59 for TF-IDF and 0.66--0.82 for judges. On PRM800K~\citep{lightman2024verify} claim-level steps they reach 0.74--0.85, against 0.63 for TF-IDF. Silent repair is not an artefact of planted errors: of the false steps in these two sets, 8--20\% and 8--24\% are formalized and proved, against 14--20\% of corrupted held-out benchmark steps.
 
 \paragraph{What does not transfer.}
-The probe trained on FaithformBench does not carry over unchanged. Applied without refitting, it reads PRM800K claims at 0.58--0.68 and ProcessBench natural errors at 0.55--0.66. As a gate on those sets it catches only 17--39\% of silent repairs when refusing 20\% of the inputs, where judges match or beat it. The capability is general: every autoformalizer encodes falsity across these corpora. The fitted readout is not general and must be refitted on data from the target distribution.
+The probe trained on FaithformBench does not carry over unchanged. Applied without refitting, it reads PRM800K claims at 0.58--0.68 and ProcessBench natural errors at 0.55--0.66. As a gate on those sets it catches only 17--39\% of silent repairs when refusing 20\% of the inputs, where judges match or beat it. Every autoformalizer encodes falsity across these corpora, but the fitted readout must be refitted on the target distribution.
