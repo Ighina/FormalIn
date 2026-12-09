@@ -17,7 +17,7 @@ from flp.positions import _top_heads
 from flp.probes import _boot, experiments, frame
 from flp.sweep import clfs, fit_score
 
-TASKS = ["B1", "V1", "V6", "V4", "A_T1", "A_T2", "A_T3", "A_T4", "M_T1", "M_T2", "M_T3", "M_T4"]
+TASKS = ["B1", "V1", "V6", "V4", "B1_all"] + [f"{p}_T{i}" for p in ("A", "M") for i in range(1, 7)] + ["U_T5", "U_T6"]
 MODELS = ["goedel", "kimina", "herald", "stepfun"]
 
 

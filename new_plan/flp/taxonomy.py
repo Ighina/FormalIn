@@ -61,8 +61,16 @@ REGISTRY: Dict[str, Category] = {c.id: c for c in [
         ("hypothesis_strengthening", "P2", "a hypothesis is replaced by a stronger one (≤ to <, larger lower bound)"),
         ("hypothesis_weakening", "P2", "a hypothesis is replaced by a weaker one (< to ≤)"),
         ("condition_modification", "P1", "a literal inside a hypothesis is replaced")]),
-    _c("T5", "Domain and type errors", "Change of mathematical domain, type or coercion.", PENDING, []),
-    _c("T6", "Structural and completeness errors", "Missing clauses, incomplete conclusions, omitted conditions.", PENDING, []),
+    # T5 and T6 follow a Lean expert's examples (2026-12-09): "for all natural numbers n" -> "for all real numbers n";
+    # "If A and B, then C" -> "If A, then C".  The variants around them were chosen by Claude.
+    _c("T5", "Domain and type errors", "A variable's type or a type annotation is changed.", IMPLEMENTED, [
+        ("domain_widening", "P2", "a variable's type is widened: ℕ to ℤ or ℝ, ℤ to ℝ, ℚ to ℝ (expert example: natural to real)"),
+        ("domain_narrowing", "P2", "a variable's type is narrowed: ℝ to ℤ or ℕ, ℤ to ℕ, ℚ to ℤ"),
+        ("coercion_change", "P1", "a type annotation inside the statement changes, e.g. (n : ℝ) / 2 becomes (n : ℕ) / 2")]),
+    _c("T6", "Structural and completeness errors", "A clause is missing from a premise or from the conclusion.", IMPLEMENTED, [
+        ("premise_conjunct_drop", "P2", "one conjunct of a premise is dropped (expert example: if A and B then C becomes if A then C); premises inside the statement or in a hypothesis"),
+        ("antecedent_drop", "P3", "one premise of an implication chain in the statement is dropped"),
+        ("conclusion_conjunct_drop", "P2", "one conjunct of the conclusion is dropped, leaving it incomplete")]),
     _c("T7", "Mathematical definition and semantic interpretation errors", "Incorrect definitions, implicit existence assumptions, default-value semantics.", PENDING, []),
 ]}
 

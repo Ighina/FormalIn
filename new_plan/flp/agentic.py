@@ -150,6 +150,8 @@ def goals(cfg: dict, which: str) -> List[dict]:
     if which in ("perturbed", "all"):
         for c in rj(R / "candidates.jsonl"):
             pid = c["perturbation_id"]
+            if cfg["taxonomy"].get("only") and c["taxonomy"] not in cfg["taxonomy"]["only"]:
+                continue
             if c.get("elaboration_status") != "success" or c["example_id"] not in origs or c["taxonomy"] == "EQ" or f"{pid}|P'" in proofs or f"{pid}|neg" in proofs:
                 continue
             if f"{c['example_id']}|P" not in proofs:

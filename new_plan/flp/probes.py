@@ -49,20 +49,32 @@ def experiments(df: pd.DataFrame, seeds: List[int]) -> List[dict]:
     exps = []
 
     vp = df.group.isin(["validity_preserving", "validity_preserving_component_differs"]); vpc = df.group == "validity_preserving_component_differs"
-    y_flip = np.where(neg, 0, np.where(orig | ctl, 1, -1)).astype(np.int8)
+    # T5/T6 were added on 2026-12-09.  The main comparisons stay on the original four categories so that their numbers
+    # remain comparable; T5/T6 get their own probes, an unseen-category test and a joint probe over all categories.
+    core = df.taxonomy.isin(CATS).to_numpy() | (df.taxonomy == "ORIG").to_numpy() | (df.taxonomy == "EQ").to_numpy()
+    neg_all = neg.copy(); neg = neg & core; vp = vp & core; vpc = vpc & core
+    present = [t for t in ("T1", "T2", "T3", "T4", "T5", "T6") if (neg_all & (df.taxonomy == t)).any()]
+    y_flip = np.where(neg_all, 0, np.where(orig | ctl, 1, -1)).astype(np.int8)
     y_vp = np.where(vp, 0, np.where(orig | ctl, 1, -1)).astype(np.int8)
     y_any = np.where(neg | vp, 0, np.where(orig | ctl, 1, -1)).astype(np.int8)
 
     def add(name, setting, tr, va, te, seed=0, y=None, **kw):
         exps.append({"name": name, "setting": setting, "train": ix(tr), "val": ix(va), "test": ix(te), "seed": seed, "y": y_flip if y is None else y, **kw})
-    for t in CATS:
-        m = orig | (neg & (df.taxonomy == t))
+    for t in present:
+        nt = neg_all & (df.taxonomy == t)
+        m = orig | nt
         add(f"A_{t}", "taxonomy_specific", m & S["train"], m & S["validation"], m & S["test"], taxonomy=t)
-        # problem-matched (2026-12-06): faithful side restricted to the originals of problems that contributed an edit
-        # of this category, so that "which problems have such edits" cannot be learned from the informal text
-        probs = set(df.example_id[neg & (df.taxonomy == t)])
-        mm = (orig & df.example_id.isin(probs)) | (neg & (df.taxonomy == t))
+        # problem-matched (2026-12-06; one edit per problem since 2026-12-09): the faithful side is the originals of the
+        # problems that contributed an edit of this category, and each such problem contributes exactly one edit, so
+        # neither "which problems have such edits" nor "which have many" can be learned from the informal text
+        first = df[nt].sort_values("perturbation_id").drop_duplicates("example_id").index      # ids are sha1-derived: a fixed, arbitrary pick
+        one = np.zeros(len(df), bool); one[first] = True
+        mm = (orig & df.example_id.isin(set(df.example_id[nt]))) | one
         add(f"M_{t}", "taxonomy_specific_matched", mm & S["train"], mm & S["validation"], mm & S["test"], taxonomy=t)
+        if t not in CATS:                                    # a new category, never seen by a probe trained on T1-T4
+            add(f"U_{t}", "unseen_new_category", (orig | neg) & S["train"], (orig | neg) & S["validation"], (orig | nt) & S["test"], taxonomy=t)
+    if any(t not in CATS for t in present):
+        add("B1_all", "joint_all_categories", (orig | neg_all) & S["train"], (orig | neg_all) & S["validation"], (orig | neg_all) & S["test"])
     for seed in seeds:
         rng = np.random.default_rng(seed)
         ntr = neg & S["train"]

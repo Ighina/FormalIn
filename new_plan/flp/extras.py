@@ -29,7 +29,7 @@ from flp.probes import _boot, experiments, frame, surface
 from flp.sweep import Feats, clfs, fit_score, reps
 
 log = logging.getLogger("flp")
-TASKS = ["B1", "V1", "V6", "V4", "A_T1", "A_T2", "A_T3", "A_T4"]
+TASKS = ["B1", "V1", "V6", "V4", "A_T1", "A_T2", "A_T3", "A_T4", "A_T5", "A_T6", "U_T5", "U_T6", "B1_all"]
 MODELS = ["goedel", "kimina", "herald", "stepfun"]
 
 

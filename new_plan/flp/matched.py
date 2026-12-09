@@ -18,7 +18,7 @@ from flp.probes import _boot, experiments, frame
 from flp.sweep import clfs, fit_score
 
 POS = ["A_final", "A_lean_last", "A_nl_last"]
-TASKS = [f"{p}_T{i}" for p in ("A", "M") for i in range(1, 5)]
+TASKS = [f"{p}_T{i}" for p in ("A", "M") for i in range(1, 7)]
 
 
 def _job(R, model, pos, exps, seed, B, groups):

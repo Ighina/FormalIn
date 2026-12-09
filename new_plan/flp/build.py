@@ -12,7 +12,7 @@ import logging
 import random
 from collections import Counter, defaultdict
 from pathlib import Path
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 import yaml
 
@@ -83,8 +83,12 @@ def prepare(cfg: dict) -> dict:
 
 
 # ----------------------------------------------------------------------------------------------------------- generate
-def generate(cfg: dict) -> dict:
+def generate(cfg: dict, only: Optional[List[str]] = None) -> dict:
+    """``only``: generate just these categories and append them to the existing candidates (the others are kept
+    exactly as they are)."""
     seed, tx = int(cfg["project"]["seed"]), cfg["taxonomy"]
+    if only:
+        tx = {**tx, "categories": list(only), "pilot_categories": list(only)}
     cands, glog = [], []
     for r in rj(root(cfg) / "originals.jsonl"):
         try:
@@ -92,7 +96,7 @@ def generate(cfg: dict) -> dict:
         except ParseError as e:
             glog.append({"example_id": r["example_id"], "taxonomy": None, "subtype": None, "status": "original_not_parsed", "detail": str(e)}); continue
         seen = {r["lean_statement"]}
-        for tax in tx["categories"] + ["EQ"]:
+        for tax in tx["categories"] + ([] if only else ["EQ"]):
             cat = CONTROLS if tax == "EQ" else REGISTRY[tax]
             if cat.status != IMPLEMENTED:
                 glog.append({"example_id": r["example_id"], "taxonomy": tax, "subtype": None, "status": "not_implemented"}); continue
@@ -114,6 +118,10 @@ def generate(cfg: dict) -> dict:
                 pid = hashlib.sha1(f"{r['example_id']}|{tax}|{e.subtype}|{e.perturbed_lean}".encode()).hexdigest()[:12]
                 cands.append({"example_id": r["example_id"], "perturbation_id": pid, "dataset": r["dataset"], "split": r["split"], "original_lean": r["lean_statement"],
                               "transformation_seed": seed, **e.as_dict()})
+    if only:
+        old_c = rj(root(cfg) / "candidates.jsonl"); have = {c["perturbation_id"] for c in old_c}
+        cands = old_c + [c for c in cands if c["perturbation_id"] not in have]
+        glog = rj(root(cfg) / "generation_log.jsonl") + glog
     wj(root(cfg) / "candidates.jsonl", cands); wj(root(cfg) / "generation_log.jsonl", glog)
     return {"candidates": len(cands), "by_taxonomy": dict(Counter(c["taxonomy"] for c in cands)), "log": dict(Counter(g["status"] for g in glog))}
 
@@ -151,7 +159,8 @@ def certify_cheap(cfg: dict) -> dict:
     ``<id>|P``, ``<pid>|P'``, ``<pid>|neg``, ``<pid>|fwd``, ``<pid>|bwd``, ``<pid>|component``."""
     R = root(cfg)
     origs = {o["example_id"]: o for o in rj(R / "originals.jsonl") if o.get("elaboration_status") == "success"}
-    cands = [c for c in rj(R / "candidates.jsonl") if c.get("elaboration_status") == "success" and c["example_id"] in origs]
+    only = cfg["taxonomy"].get("only")
+    cands = [c for c in rj(R / "candidates.jsonl") if c.get("elaboration_status") == "success" and c["example_id"] in origs and (not only or c["taxonomy"] in only)]
     proofs = _proofs(R)
     decls, meta = [], []                       # meta: (proof key, proof text, kind)
 
@@ -196,8 +205,11 @@ def certify_components(cfg: dict) -> dict:
     R, proofs = root(cfg), _proofs(root(cfg))
     origs = {o["example_id"] for o in rj(R / "originals.jsonl") if o.get("elaboration_status") == "success"}
     decls, meta = [], []
+    only = cfg["taxonomy"].get("only")
     for c in rj(R / "candidates.jsonl"):
         pid = c["perturbation_id"]
+        if only and c["taxonomy"] not in only:
+            continue
         if c.get("elaboration_status") != "success" or c["example_id"] not in origs or c["region"] != "conclusion" or c["taxonomy"] == "EQ" or f"{pid}|component" in proofs:
             continue
         try:
@@ -255,8 +267,11 @@ def prover_export(cfg: dict, rnd: str = "flp") -> dict:
     for o in origs.values():
         if f"{o['example_id']}|P" not in proofs:
             stmts[f"{o['example_id']}|P"] = {"key": f"{o['example_id']}|P", "statement": o["lean_statement"], "nl": o["natural_language"], "negation": None}
+    only = cfg["taxonomy"].get("only")
     for c in rj(R / "candidates.jsonl"):
         pid = c["perturbation_id"]
+        if only and c["taxonomy"] not in only:
+            continue
         if c.get("elaboration_status") != "success" or c["example_id"] not in origs or f"{pid}|P'" in proofs or f"{pid}|neg" in proofs:
             continue
         if f"{pid}|fwd" in proofs and f"{pid}|bwd" in proofs:

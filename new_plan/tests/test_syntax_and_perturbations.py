@@ -9,6 +9,7 @@ from flp.taxonomy import CONTROLS, IMPLEMENTED, PENDING, REGISTRY
 
 S = "theorem t (a b c : ℝ) (f : ℕ → ℕ) (ha : 0 < a) (hb : a ≤ b) (h2 : f 3 = 2 * a) : ∀ x > 0, ∃ y, x < y ∧ ¬ (a ^ 2 + 3 * b - c = max a b → -5 ≤ f 1)  :=  by sorry"
 IMP = "theorem u (x y : ℤ) (h : x ∣ y) : x = 0 → y = 0 ∨ x + 1 = y := by sorry"
+T56 = "theorem w (n : ℕ) (x : ℝ) (h₀ : 0 < n ∧ n < 10) (h₁ : x = (n : ℝ) / 2) : ∀ k : ℕ, k > 0 ∧ k < n → (k : ℝ) < x ∧ k ≠ 3 := by sorry"
 
 
 def test_round_trip_is_lossless():
@@ -25,11 +26,11 @@ def test_structure():
 
 def test_registry():
     assert list(REGISTRY) == ["T1", "T2", "T3", "T4", "T5", "T6", "T7"]
-    assert [c.status for c in REGISTRY.values()] == [IMPLEMENTED] * 4 + [PENDING] * 3
-    for c in list(REGISTRY.values())[:4] + [CONTROLS]:
+    assert [c.status for c in REGISTRY.values()] == [IMPLEMENTED] * 6 + [PENDING]
+    for c in list(REGISTRY.values())[:6] + [CONTROLS]:
         for s in c.subtypes:
             assert (c.id, s.name) in GENERATORS and s.level in ("P1", "P2", "P3")
-    assert pending("T5", None)["status"] == "not_implemented"
+    assert pending("T7", None)["status"] == "not_implemented"
 
 
 EXPECT = {("T1", "constant_replacement"): ("0", "1"), ("T1", "coefficient_replacement"): ("3", "4"), ("T1", "exponent_replacement"): ("2", "3"),
@@ -42,7 +43,7 @@ EXPECT = {("T1", "constant_replacement"): ("0", "1"), ("T1", "coefficient_replac
 
 @pytest.mark.parametrize("key", sorted(GENERATORS))
 def test_every_generator(key):
-    st = parse(IMP if key in (("T3", "implication_reversal"), ("T3", "converse"), ("EQ", "or_comm")) else S)
+    st = parse(T56 if key[0] in ("T5", "T6") else IMP if key in (("T3", "implication_reversal"), ("T3", "converse"), ("EQ", "or_comm")) else S)
     edits = GENERATORS[key](st)
     assert edits, key
     for e in edits:
@@ -83,3 +84,13 @@ def test_statement_ends_at_the_proof_not_inside_it():
     assert render(st.toks[st.concl_lo:st.concl_hi + 1]).strip() == "a * b ≤ 1"
     from flp import guard, validation as V
     assert V.proof_body(code).strip().startswith("have h1") and guard.same_statement("theorem x (a b : ℝ) (h : a = b) : a * b ≤ 1 := by sorry", code) is True
+
+
+def test_expert_examples():
+    """The two examples given by the Lean expert (2026-12-09)."""
+    st = parse(T56)
+    widen = [e.perturbed_lean for e in GENERATORS[("T5", "domain_widening")](st)]
+    assert any("(n : ℝ) (x : ℝ)" in w for w in widen)                                   # natural numbers -> real numbers
+    drop = [e.perturbed_lean for e in GENERATORS[("T6", "premise_conjunct_drop")](st)]
+    assert any(": ∀ k : ℕ, k < n → (k : ℝ) < x ∧ k ≠ 3" in d for d in drop)            # if A and B then C -> if B then C
+    assert any("(h₀ : 0 < n)" in d for d in drop)                                        # the same inside a hypothesis

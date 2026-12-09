@@ -15,10 +15,13 @@ def main():
     ap.add_argument("--limit", type=int)
     ap.add_argument("--config", default="configs/pilot.yaml")
     ap.add_argument("--models", nargs="*")
+    ap.add_argument("--only", nargs="*", help="restrict generation, certification and proof search to these categories (appending)")
     a = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     from flp import build
     cfg = build.load_cfg(a.config)
+    if a.only:
+        cfg["taxonomy"]["only"] = list(a.only)
     if a.stage in ("extract-positions", "position-sweep"):
         if a.stage == "extract-positions":
             from flp import activations
@@ -50,6 +53,8 @@ def main():
     else:
         if a.stage == "prover-export" and a.which != "originals":
             print(json.dumps(build.prover_export(cfg, a.which), indent=1)); return
+        if a.stage == "generate" and a.only:
+            print(json.dumps(build.generate(cfg, a.only), indent=1)); return
         out = getattr(build, {"certify-cheap": "certify_cheap", "certify-components": "certify_components", "prover-export": "prover_export", "prover-import": "prover_import", "stats": "statistics"}.get(a.stage, a.stage))(cfg)
     print(json.dumps(out, indent=1, ensure_ascii=False, default=str)[:6000])
 
