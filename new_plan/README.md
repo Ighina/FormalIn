@@ -1,5 +1,12 @@
 # new_plan - taxonomy-driven Lean perturbations and faithfulness probes
 
+**Purpose (updated 2026-12-09):** a lightweight faithfulness checker for natural-language–Lean pairs. It is
+extensible to any kind of error that can be reproduced by perturbing a correct Lean statement, and it runs over
+whole collections to flag unfaithful pairs by category. Next: a pilot flagging study checked by Claude and humans,
+then a longitudinal study of prevalence in collections of mathematics with Lean code. See
+`docs/PURPOSE_AND_STUDIES.md`.
+
+
 Implements `../new_lean_perturbation_version.md`. Self-contained package `flp`; reuses the model backend, the
 Lean build and the prover runner of `../leansteer` (see `docs/REPOSITORY_AUDIT.md`).
 

@@ -289,7 +289,7 @@ def main():
             out_rows.append(title + f" <span class='muted' style='font-weight:400'>· {E(c.description)}</span>")
             for s_ in c.subtypes:
                 d, grp = ex.get((c.id, s_.name), ("<span class='muted'>no compiled example in the pilot</span>", ""))
-                r = [E(s_.name.replace("_", " ")), E(s_.description), f"<span class='lean'>{d}</span>", "Claude"]
+                r = [E(s_.name.replace("_", " ")), E(s_.description), f"<span class='lean'>{d}</span>", "Lean expert" if s_.name in ("domain_widening", "premise_conjunct_drop") else "Claude"]
                 if with_counts:
                     gs = st["groups_by_subtype"].get(f"{c.id}/{s_.name}", {})
                     r += [gs.get("primary_unfaithful", 0), gs.get("validity_preserving", 0) + gs.get("validity_preserving_component_differs", 0),
@@ -407,8 +407,8 @@ def main():
 
 <section>
   <h2>1. Goal</h2>
-  <p>The research question is unchanged: <strong>can the internal states of a language model identify an unfaithful autoformalization?</strong> An autoformalization is unfaithful when the Lean statement does not say what the informal statement says, whether or not it can be proved.</p>
-  <p>FormalIn approached this from the model's own outputs on corrupted inputs. Here the method is different: start from pairs known to correspond, break the Lean side in controlled, named ways, and ask whether a classifier on the model's internal states can tell.</p>
+  <p><strong>A lightweight faithfulness checker for natural-language–Lean pairs.</strong> It reads a pair with one forward pass of a 7–8B model and a linear probe on a few attention heads, and says whether the Lean statement says what the text says. It is extensible to any kind of error that can be reproduced by perturbing a correct Lean statement: adding a category means writing a generator and letting Lean certify the edits. And it runs over whole collections, flagging the pairs likely to be unfaithful, by category, so that people or an agent check a short list instead of everything.</p>
+  <p>The research question behind it is the one FormalIn asks: <strong>can the internal states of a language model identify an unfaithful autoformalization?</strong> An autoformalization is unfaithful when the Lean statement does not say what the informal statement says, whether or not it can be proved. FormalIn approached this from the model's own outputs on corrupted inputs; here we start from pairs known to correspond, break the Lean side in controlled, named ways, and ask whether a classifier on the model's internal states can tell.</p>
 </section>
 
 <section>
@@ -426,7 +426,7 @@ def main():
 <section>
   <h2>3. Experiments</h2>
   <h3>3.1 Taxonomy</h3>
-  <p><strong>Source of every entry: Claude.</strong> The seven categories and their example transformations come from the project plan, which was drafted with Claude; the individual instances under each category were chosen by Claude while implementing it. No instance is yet grounded in a cited source or in expert review, so the "chosen by" column has a single value. Checking this against Lean experts is next step B.</p>
+  <p><strong>Sources.</strong> The seven categories and their example transformations come from the project plan, which was drafted with Claude. The instances under T1–T4 were chosen by Claude while implementing it. T5 and T6 follow two examples given by a Lean expert (natural numbers become reals; if A and B then C becomes if A then C); the other variants under them were added by Claude. T7 is on hold. The pilot data below predates T5 and T6, so they have no examples here; they are part of the scale run.</p>
   {table(tax_head, tax_rows(False))}
   <p class="muted">Each example is a real perturbation from the pilot, shown without its proof. T1–T3 edit only the conclusion; T4 edits only hypotheses. "EQ" rewrites change the text and keep the meaning; they are controls, not unfaithful examples.</p>
 
@@ -474,7 +474,9 @@ def main():
   <h2>4. Next steps</h2>
   <ul>
     <li><strong>A · Experiments still running.</strong> {' '.join(E(x) + '.' for x in running) if running else 'None at the time of writing.'} More proofs enlarge both unfaithful kinds, most of all the still-true one, which is the small one.</li>
-    <li><strong>B · Check the taxonomy against Lean experts.</strong> Every instance was chosen by Claude. Experts should say which kinds occur in real autoformalization, which are missing (T5–T7 are not implemented), and whether the examples are the right ones.</li>
+    <li><strong>Pilot flagging study.</strong> Run the checker on real collections and have its flags checked by Claude (an agent with Lean access, blind to the score) and, on a subset, by a Lean expert. Collections with known defects come first: five benchmarks audited by "Faults in Our Formal Benchmarking" (398 machine-certified defects), Formal Conjectures, PutnamBench. Measures: precision of the flags at fixed budgets, recall of the known defects, agreement between Claude and the expert, comparison with size-matched judges.</li>
+    <li><strong>Longitudinal study.</strong> The prevalence of each kind of unfaithfulness in collections of mathematics with Lean code, by year and by source: benchmarks from miniF2F (2021) to Formal Conjectures (2025–26) and their corrected releases, research-level sets (blueprint projects, AnnalsChallenge, Paper2Lean), and arXiv papers with Lean repositories. Flag counts are turned into prevalence with the pilot study's precision and recall. Plan: <code>new_plan/docs/PURPOSE_AND_STUDIES.md</code>.</li>
+    <li><strong>B · Check the taxonomy against Lean experts.</strong> Under way: a Lean expert supplied the examples behind T5 (natural numbers become reals) and T6 (if A and B then C becomes if A then C), which are now implemented; T7 is on hold because its meaning was unclear to the expert. T1–T4 were chosen by Claude and still need review.</li>
     <li><strong>C · Extend beyond Lean.</strong> Apply the same recipe to other formal languages.</li>
     <li><strong>D · Cross-language experiments (ambitious).</strong> If C works, train on one formal language and test on another, to see whether a single direction for logical faithfulness exists across them.</li>
   </ul>
