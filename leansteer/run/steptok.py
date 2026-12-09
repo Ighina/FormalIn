@@ -274,14 +274,76 @@ def statements(models) -> Path:
     return d
 
 
+# --------------------------------------------------------------------------- evaluation (CPU)
+def evaluate(models, n_boot: int = 2000) -> dict:
+    from leansteer.run.prove import statement_key
+    cfg = load_config(CFG); run = Run(cfg); rng = np.random.default_rng(0)
+    ver = {}
+    for f in (run.root / "ext_bench_holdout" / "prove" / "verified.json", run.root / "steptok_prove" / "verified.json"):
+        if f.exists():
+            ver.update({k: v["verdict"] for k, v in json.loads(f.read_text()).items()})
+    res = {}
+    for m in models:
+        d = sdir(run, m); r = {}
+        if (d / "patch.jsonl").exists():
+            z = np.load(d / "dirs.npz"); diff = z["mu_t"] - z["mu_c"]
+            w = diff / np.linalg.norm(diff, axis=1, keepdims=True); mid = (z["mu_t"] + z["mu_c"]) / 2
+            P = [json.loads(l) for l in (d / "patch.jsonl").read_text().splitlines() if l.strip()]
+            feat = lambda x: float(((np.array(x["feat"]).reshape(len(w), -1) - mid) * w).sum(1).mean())
+            C = ("clean", "corrupt", "full64", "dir64", "rand64")
+            LD = {c: np.array([p[c]["lp_true"] - p[c]["lp_corr"] for p in P]) for c in C}
+            FE = {c: np.array([feat(p[c]) for p in P]) for c in C}
+            pr = {"n_pairs": len(P), "n_edit_mean": float(np.mean([p["n_edit"] for p in P]))}
+            for nm, X in (("behaviour", LD), ("feature", FE)):
+                gap = X["clean"] - X["corrupt"]; pr[nm] = {"gap_mean": float(gap.mean())}
+                for c in ("full64", "dir64", "rand64"):
+                    dd = X[c] - X["corrupt"]; idx = [rng.integers(0, len(dd), len(dd)) for _ in range(n_boot)]
+                    b = [dd[i].mean() / gap[i].mean() for i in idx]
+                    pr[nm][c] = {"restored": float(dd.mean() / gap.mean()), "ci": [float(np.quantile(b, .025)), float(np.quantile(b, .975))]}
+            r["patch"] = pr
+        if (d / "steer.jsonl").exists():
+            G = pd.DataFrame([json.loads(l) for l in (d / "steer.jsonl").read_text().splitlines() if l.strip()])
+            G["v"] = [ver.get(statement_key(s)) if isinstance(s, str) and s else "AF_Fail" for s in G.statement]
+            G = G[G.v.notna()]
+            G["proved"] = G.v.eq("Proved").astype(float); G["tc_fail"] = G.v.isin(["TC_Fail", "AF_Fail"]).astype(float)
+            G["key"] = G.cond + "@" + G.alpha.astype(str)
+            piv = G.pivot_table(index=["pair", "is_perturbed"], columns="key", values="proved").dropna()
+            tcp = G.pivot_table(index=["pair", "is_perturbed"], columns="key", values="tc_fail").reindex(piv.index)
+            pairs = piv.index.get_level_values(0).unique().to_numpy()
+            pos = {q: i for i, q in enumerate(pairs)}
+            def did(a, b, sel=None):
+                x = piv[a] - piv[b]
+                c = x.xs(True, level=1).reindex(pairs); t = x.xs(False, level=1).reindex(pairs)
+                v = (c - t).to_numpy()
+                ok = np.isfinite(v); v = v[ok]
+                bs = [v[rng.integers(0, len(v), len(v))].mean() for _ in range(n_boot)]
+                return {"did": float(v.mean()), "ci": [float(np.quantile(bs, .025)), float(np.quantile(bs, .975))], "n_pairs": int(len(v)),
+                        "d_corrupted": float(c[ok].mean()), "d_true": float(t[ok].mean())}
+            st = {}
+            for k in piv.columns:
+                row = {"proved_corrupted": float(piv[k].xs(True, level=1).mean()), "proved_true": float(piv[k].xs(False, level=1).mean()),
+                       "tc_fail_true": float(tcp[k].xs(False, level=1).mean()), "tc_fail_corrupted": float(tcp[k].xs(True, level=1).mean())}
+                if k != "base@0.0":
+                    row["vs_base"] = did(k, "base@0.0")
+                    rk = [c for c in piv.columns if c.startswith("random@")]
+                    if rk and k not in rk:
+                        row["vs_random"] = did(k, rk[0])
+                st[k] = row
+            r["steer"] = st
+        res[m] = r
+        log.info("[%s] %s", m, json.dumps(r)[:1500])
+    out = run.root / "steptok_results.json"; out.write_text(json.dumps(res, indent=1))
+    return res
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["prep", "patch", "steer", "statements"])
+    ap.add_argument("cmd", choices=["prep", "patch", "steer", "statements", "eval"])
     ap.add_argument("--model"); ap.add_argument("--models", nargs="*", default=["goedel", "stepfun", "kimina", "herald"])
     a = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     {"prep": lambda: prep(a.model), "patch": lambda: patch(a.model), "steer": lambda: steer(a.model),
-     "statements": lambda: statements(a.models)}[a.cmd]()
+     "statements": lambda: statements(a.models), "eval": lambda: evaluate(a.models)}[a.cmd]()
 
 
 if __name__ == "__main__":

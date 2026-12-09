@@ -1,6 +1,13 @@
 \section{Probe Sweep}
 \label{app:sweep}
 
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{sweep_landscape}
+  \caption{Validation AUROC (mean over four models, falsity and sycophancy tasks) of the best classifier per representation. Left: residual stream by relative depth and anchor. Right: top-$k$ attention heads.}
+  \label{fig:sweep}
+\end{figure}
+
 \paragraph{Control tasks.}
 Following \citet{hewitt2019control}, we check that the probe's accuracy reflects the representation rather than the probe's capacity. The full falsity pipeline (head ranking on fit+validation rows, MLP with early stopping) refitted on labels permuted within the training rows scores 0.500--0.507 test AUROC on average over five permutations (maximum 0.521). The same MLP on the residual stream at layer~0, i.e.\ the step-mean token embeddings, scores 0.540--0.543: lexical content alone does not separate true from corrupted steps, which differ in a few tokens.
 

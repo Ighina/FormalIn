@@ -359,7 +359,7 @@ def run_prove_gen(cfg: dict, which: str = "steer") -> Path:
 # --------------------------------------------------------------------------- verification (Lean)
 def _verify_chunk(args):
     codes, project_dir, timeout = args
-    return leancheck.verify_proofs(codes, project_dir, timeout, batch=len(codes))
+    return leancheck.verify_proofs_strict(codes, project_dir, timeout, batch=len(codes))
 
 
 def _typecheck_chunk(args):
