@@ -259,7 +259,7 @@ def sweep_block(R, full=False):
     <dt>Seed</dt><dd>One ({gr['seed']}).</dd>
   </dl>
   {table(["Family (best configuration on validation)", "Configuration", "Mean validation AUROC", "Mean test AUROC", "Goedel test: truth-flipping", "still true", "still true vs rewrites"], fam_rows, num=(2, 3, 4, 5, 6))}
-  <p class="muted">Attention heads add 0.03–0.04 on validation and test over the residual stream; an MLP adds nothing over a linear classifier on any representation; several layers add about 0.01 over one. Means are over the four models and three comparisons.</p>
+  <p class="muted">{(lambda F: f"Attention heads add {max(F[k]['mean_val_auroc'] for k in F if k.endswith('heads')) - max(F[k]['mean_val_auroc'] for k in F if k.endswith('resid')):.3f} on validation over the residual stream and several layers {max(F[k]['mean_val_auroc'] for k in F if k.endswith('multi')) - max(F[k]['mean_val_auroc'] for k in F if k.endswith('resid')):.3f} over one; the best MLP and the best linear classifier on heads differ by {abs(F.get('mlp / heads', {}).get('mean_val_auroc', 0) - F.get('linear / heads', {}).get('mean_val_auroc', 0)):.3f}.")(r['families'])} Means are over the four models and three comparisons.</p>
   {table(["Selected configuration, test AUROC", "Truth-flipping vs originals", "Still true, meaning changed vs originals", "Still true vs equivalent rewrites"], mod_rows)}
 """
     if full:
@@ -288,7 +288,7 @@ def main():
             title = f"{c.id} · {E(c.name)}" + ("" if c.subtypes else " — not implemented yet")
             out_rows.append(title + f" <span class='muted' style='font-weight:400'>· {E(c.description)}</span>")
             for s_ in c.subtypes:
-                d, grp = ex.get((c.id, s_.name), ("<span class='muted'>no compiled example in the pilot</span>", ""))
+                d, grp = ex.get((c.id, s_.name), ("<span class='muted'>no compiled example in this run</span>", ""))
                 r = [E(s_.name.replace("_", " ")), E(s_.description), f"<span class='lean'>{d}</span>", "Lean expert" if s_.name in ("domain_widening", "premise_conjunct_drop") else "Claude"]
                 if with_counts:
                     gs = st["groups_by_subtype"].get(f"{c.id}/{s_.name}", {})
@@ -296,7 +296,7 @@ def main():
                           gs.get("equivalent_control", 0) + gs.get("perturbation_equivalent", 0), gs.get("unresolved", 0) + gs.get("flipping_if_original_true", 0) + gs.get("meaning_differs_validity_unknown", 0), gs.get("failed", 0)]
                 out_rows.append(r)
         return out_rows
-    tax_head = ["Instance", "What changes", "Example from the pilot (<del>removed</del> <ins>added</ins>)", "Chosen by"]
+    tax_head = ["Instance", "What changes", "Example (<del>removed</del> <ins>added</ins>)", "Chosen by"]
 
     # ------------------------------------------------------------------ clean page
     b1 = g["B1|final"]; pc = b1.get("per_category", {})
@@ -311,12 +311,17 @@ def main():
             res_rows.append([lab, f"{v['n_test_unfaithful']} / {v['n_test'] - v['n_test_unfaithful']}", ci(sg.get(k_)), ci(lo.get(k_)), ci(v), ci(g.get(f"{k_}|lean_only_final")), ci(g.get(f"E_tfidf_lean_{k_}")), ci(g.get(f"E_modernbert_{k_}"))])
     CM = json.loads((R / "extras" / "category_matched.json").read_text()) if (R / "extras" / "category_matched.json").exists() else {}
     cmg = CM.get("goedel", {})
-    cat_rows = [[f"{t} · {E(REGISTRY[t].name)}", g[f"A_{t}|final"]["n_test_unfaithful"], f3(g[f"A_{t}|final"]["auroc"]), f3(pc.get(t)), f3(g.get(f"C1_{t}|final", {}).get("auroc")),
+    cat_rows = [[f"{t} · {E(REGISTRY[t].name)}", g[f"A_{t}|final"]["n_test_unfaithful"], f3(g[f"A_{t}|final"]["auroc"]), f3(pc.get(t)), f3((g.get(f"C1_{t}|final") or g.get(f"U_{t}|final") or {}).get("auroc")),
                  f3(cmg.get("A_lean_last", {}).get(f"M_{t}", {}).get("auroc")), f3(cmg.get("A_nl_last", {}).get(f"A_{t}", {}).get("auroc")) + " → " + f3(cmg.get("A_nl_last", {}).get(f"M_{t}", {}).get("auroc"))]
-                for t in ("T1", "T2", "T3", "T4") if f"A_{t}|final" in g]
+                for t in ("T1", "T2", "T3", "T4", "T5", "T6") if f"A_{t}|final" in g]
     model_rows = [[MODELS[m], f3(s_["B1|final"]["auroc"]), f3(s_.get("V1|final", {}).get("auroc")), f3(s_.get("V6|final", {}).get("auroc"))] for m, s_ in sel.items()]
     X = R / "extras"; J = R / "judges"
     rd = lambda p: json.loads(p.read_text()) if p.exists() else {}
+    rg = lambda xs, nd=2: (f"{min(xs):.{nd}f}–{max(xs):.{nd}f}" if min(xs) != max(xs) else f"{min(xs):.{nd}f}") if xs else "–"
+    is_pilot = cfg["project"]["run"].startswith("pilot")
+    PILOT = R.parent / "pilot_v1"
+    SWJ = rd(R / "sweep" / "sweep.json").get("selected", {})
+    sel_name = ((f"top {SWJ['rep'].split('k=')[1]} attention heads" if SWJ.get("rep", "").startswith("heads") else SWJ.get("rep", "")) + (", MLP" if SWJ.get("clf", "").startswith("mlp") else ", linear")) if SWJ else "selected probe"
     pvj, jev, cb, sdj, rpt = rd(J / "probe_vs_judge.json"), rd(J / "eval.json"), rd(X / "control_b.json"), rd(X / "seeds.json"), rd(X / "reporting.json")
     import shutil
     (out / "figures").mkdir(exist_ok=True)
@@ -363,11 +368,38 @@ def main():
                 r += [" / ".join(f3(gm.get(t, {}).get("auroc")) for t in ("A_T1", "A_T2", "A_T3", "A_T4"))]
             rows.append(r)
         return rows
+    def pos_text():
+        P_ = POS["positions"]; T3 = ("B1", "V1", "V6")
+        nl = [P_["A_nl_last"]["models"][m][t]["auroc"] for m in P_["A_nl_last"]["models"] for t in T3]
+        best = max(P_, key=lambda k: P_[k]["mean_val_auroc"])
+        bl = [P_["B_lean_last"]["models"]["goedel"][t]["auroc"] for t in T3]
+        al = [P_["A_lean_last"]["models"]["goedel"][t]["auroc"] for t in T3]
+        dd = [x["diff"] for m, r_ in POS.get("minus_lean_first", {}).items() for t, v in r_.items() if t in T3 for k, x in v.items() if k in ("B_nl_last", "B_final")]
+        sig = sum(1 for m, r_ in POS.get("minus_lean_first", {}).items() for t, v in r_.items() if t in T3 for k, x in v.items() if k in ("B_nl_last", "B_final") and (x["ci"][0] > 0 or x["ci"][1] < 0))
+        B1S = rd(R.parent / f"{cfg['project']['run']}_bs1" / "extras" / "category_matched.json").get("stepfun", {}).get("A_nl_last", {})
+        art = ""
+        if max(nl) > 0.56:
+            art = (f" The last informal token, read before the Lean, should be at chance; here it reads {rg(nl)}. This is a numerical artefact, not information: identical inputs get slightly different activations depending on how their batch was padded, and the probe picks that up."
+                   + (f" Recomputed without padding (StepFun), the problem-matched check falls to {rg([v['auroc'] for k, v in B1S.items() if k.startswith('M_')])}, and every result at the Lean positions changes by at most 0.003." if B1S else ""))
+        else:
+            art = f" The last informal token, read before the Lean, is at chance ({rg(nl)}), as it must be."
+        return (f"<p>{art} The strongest position is {'the last Lean token when the informal statement comes first' if best == 'A_lean_last' else best} (validation {P_[best]['mean_val_auroc']:.3f}; final token {P_['A_final']['mean_val_auroc']:.3f}). "
+                f"With the Lean first, the last Lean token has seen only the Lean: {' / '.join(f3(x) for x in bl)} on Goedel, against {' / '.join(f3(x) for x in al)} at the last Lean token when the text comes first. "
+                f"Reading the informal statement after the Lean changes the score by {dd and (f'{min(dd):+.2f} to {max(dd):+.2f}'.replace('-', '−'))} ({sig} of {len(dd)} differences significant). So the comparison with the text is mostly computed when the model reads the Lean after the text, the order autoformalizers are trained on.</p>")
     pos_head = ["Token order", "Read at", "Has seen", "Selected configuration", "Validation AUROC", "Goedel: truth-flipping", "still true", "vs rewrites", "Mean of 4 models (3 comparisons)"]
     import numpy as np
     pos_block = ("<h3>Where the signal is read</h3><p>Because the models read left to right, a position can only use what came before it. The pair was also presented in the reverse order (Lean first, then the informal statement), and probes were swept separately at each position: residual stream at five depths, three depths together, top 16 or 64 attention heads, linear and MLP classifiers, one configuration per position chosen on validation across the four models.</p>"
                  + table(pos_head, _pos_rows(), num=(4, 5, 6, 7)) +
-                 "<p>The last informal token, read before the Lean, is at chance (0.45–0.53), as it must be. The strongest position is the last Lean token when the informal statement comes first: validation 0.977, slightly above the final token. With the Lean first, the last Lean token has seen only the Lean and gives 0.84–0.90 on Goedel, close to the separate Lean-only control; reading the informal statement afterwards adds little and nothing significant (−0.09 to +0.05 AUROC, details on FormalIn2-Logs). So the comparison with the text is computed when the model reads the Lean after the text, the order autoformalizers are trained on, and not when it reads the text after the Lean.</p>") if POS else ""
+                 pos_text()) if POS else ""
+    def judge_sentence(D, who):
+        """D: model -> comparison -> {diff, ci}.  One sentence on how the probes compare with a judge."""
+        parts, ties = [], []
+        for t, lab in (("B1", "truth-flipping"), ("V1", "still-true"), ("V6", "against rewrites")):
+            ds = [D[m][t]["diff"] for m in D if t in D[m]]
+            if ds:
+                parts.append(f"{min(ds):+.2f} to {max(ds):+.2f} {lab}")
+            ties += [f"{MODELS.get(m, m).split('-')[0].split('_')[0]} ({lab})" for m in D if t in D[m] and D[m][t]["ci"][0] <= 0]
+        return (f"Against {who} the probes lead by {'; '.join(parts)}" + (f"; ties (interval includes zero): {', '.join(ties)}." if ties else "; every lead is significant."))
     PC = rd(R / "extras_A_lean_last" / "summary.json")
     pc_line = ""
     if PC.get("control_b", {}).get("goedel"):
@@ -375,34 +407,33 @@ def main():
         pvjq = PC.get("probe_vs_judge", {})
         pc_line = ("<p><strong>Controls at the last Lean token.</strong> Re-run with the selected configuration at this position: each edit outranks its own original in "
                    + f"{100 * cg['B1']['own_original']:.0f}% of truth-flipping and {100 * cg['V1']['own_original']:.0f}% of still-true pairs (Goedel); after matching surface form the AUROC is {cg['B1']['matched']:.3f} / {cg['V1']['matched']:.3f} / {cg['V6']['matched']:.3f}; "
-                   + f"seed spread at most ±{max(sds):.3f}. Against the Qwen judge the leads are about the same as at the final token, but Kimina and Herald now also beat it significantly on still-true edits ("
-                   + ", ".join(f"{ {'kimina': 'Kimina', 'herald': 'Herald'}[m]} {pvjq[m]['V1']['qwen7b:direct'].split(': ')[1]}" for m in ("kimina", "herald") if m in pvjq) + "), where at the final token they tied it.</p>")
-    PVJ = rd(J / "probe_vs_judge.json"); LOC = rd(R / "sweep" / "lean_only_control.json")
+                   + f"seed spread at most ±{max(sds):.3f}. " + judge_sentence({m: {t: {"diff": float(v.split(': ')[1].split(' ')[0]), "ci": [float(x) for x in v.split('[')[1].rstrip(']').split(', ')]} for t, x in r_.items() for j_, v in x.items() if j_ == "qwen7b:direct"} for m, r_ in pvjq.items() if m in MODELS}, "the Qwen judge") + "</p>")
+    PVJ = rd(PILOT / "judges" / "probe_vs_judge.json"); LOC = rd(PILOT / "sweep" / "lean_only_control.json"); PCg = rd(PILOT / "extras_A_lean_last" / "summary.json"); jevg = rd(PILOT / "judges" / "eval.json")
     enc = list(MODELS) + [m for m in GENERAL if m in PVJ]
     gen_rows = []
     for m in enc:
         if m not in PVJ:
             continue
         fin = [PVJ[m].get(t, {}).get(next(iter(PVJ[m].get(t, {"x": 0}))), {}).get("probe") if PVJ[m].get(t) else None for t in ("B1", "V1", "V6")]
-        ll = [PC.get("auroc", {}).get(m, {}).get(t, {}).get("auroc") for t in ("B1", "V1", "V6")]
+        ll = [PCg.get("auroc", {}).get(m, {}).get(t, {}).get("auroc") for t in ("B1", "V1", "V6")]
         lo_ = [LOC.get(m, {}).get(t, {}).get("lean_only_own_heads", {}).get("auroc") for t in ("B1", "V1", "V6")]
         gen_rows.append([E(MODELS.get(m) or GENERAL.get(m)), "autoformalizer" if m in MODELS else "general chat model", " / ".join(f3(x) for x in fin), " / ".join(f3(x) for x in ll), " / ".join(f3(x) for x in lo_)])
     gen_block = ""
     if any(m in PVJ for m in GENERAL):
-        jq = jev.get("qwen7b:direct", {}); jl = jev.get("llama8b:direct", {})
-        own = lambda m, t: PC.get("auroc", {}).get(m, {}).get(t, {}).get("auroc")
-        gen_block = ("<h3>Is a specialist autoformalizer needed?</h3>" + table(["Encoder", "Kind", "Final token: truth-flipping / still true / vs rewrites", "Last Lean token", "Lean statement alone"], gen_rows) +
-                     "<p class='muted'>Selected configuration (top 64 heads, linear) for every encoder; Lean alone uses heads re-ranked on the Lean-only pass. The two general models are the same ones used as judges.</p>"
+        jq = jevg.get("qwen7b:direct", {}); jl = jevg.get("llama8b:direct", {})
+        own = lambda m, t: PCg.get("auroc", {}).get(m, {}).get(t, {}).get("auroc")
+        gen_block = ("<h3>Is a specialist autoformalizer needed? <span class='muted' style='font-weight:400'>(pilot data)</span></h3>" + table(["Encoder", "Kind", "Final token: truth-flipping / still true / vs rewrites", "Last Lean token", "Lean statement alone"], gen_rows) +
+                     "<p class='muted'>Pilot run (445 problems), not yet repeated at scale. Top 64 heads, linear, for every encoder; Lean alone uses heads re-ranked on the Lean-only pass. The two general models are the same ones used as judges.</p>"
                      + (f"<p>The same model read two ways: Qwen2.5-7B's answer to the faithfulness question scores {f3(jq.get('B1', {}).get('auroc'))} / {f3(jq.get('V1', {}).get('auroc'))} / {f3(jq.get('V6', {}).get('auroc'))}; a probe on its internal states at the last Lean token scores {f3(own('qwen7b_general', 'B1'))} / {f3(own('qwen7b_general', 'V1'))} / {f3(own('qwen7b_general', 'V6'))}. For Llama-3.1-8B: answer {f3(jl.get('B1', {}).get('auroc'))} / {f3(jl.get('V1', {}).get('auroc'))} / {f3(jl.get('V6', {}).get('auroc'))}, probe {f3(own('llama8b_general', 'B1'))} / {f3(own('llama8b_general', 'V1'))} / {f3(own('llama8b_general', 'V6'))}.</p>"
                         "<p>So a specialist is not needed: a general chat model's states, read at the last Lean token, are about as informative as an autoformalizer's, and reading them beats asking the same model. One difference: the general models' states read the Lean statement alone better (0.93–0.94 on truth-flipping edits), so for them the informal statement adds only about 0.03 on truth-flipping edits, 0.01–0.07 on still-true edits and 0.10–0.12 against rewrites; for the autoformalizers it adds 0.07–0.12, 0.08–0.12 and 0.04–0.07.</p>" if jq and own('qwen7b_general', 'B1') else ""))
     logs_link = f"<a href='{a.logs_url}'>FormalIn2-Logs</a>" if a.logs_url else "FormalIn2-Logs"
     clean = f"""<title>FormalIn2</title>{CSS}
 <div class="wrap">
 <header>
-  <div class="eyebrow">FormalIn2 · Lean-side perturbations · pilot · {stamp}</div>
+  <div class="eyebrow">FormalIn2 · Lean-side perturbations · {'pilot' if is_pilot else 'scale run'} · {stamp}</div>
   <h1>FormalIn2</h1>
   <p>A second route to the question FormalIn asks. Settings and results that would go in the main text; the full record, including what went wrong, is in {logs_link}.</p>
-  <div class="note"><strong>Scope.</strong> Pilot scale: {st['originals_faithful']} source problems from two datasets, and a taxonomy chosen by Claude that has not yet been checked by Lean experts. The probe beats a probe that reads the Lean statement alone by 0.04–0.13 AUROC, and beats size-matched judges, but the Lean statement alone still carries much of the signal (0.84–0.91).</div>
+  <div class="note"><strong>Scope.</strong> {st['originals_faithful']} source problems from two competition datasets (miniF2F and Lean-Workbook); a taxonomy mostly chosen by Claude, with two categories from a Lean expert's examples. The probe beats a probe that reads the Lean statement alone by {rg([lo_all[m][t]['pair']['auroc'] - lo_all[m][t]['lean_only_own_heads']['auroc'] for m in lo_all if m in MODELS for t in ('B1', 'V1', 'V6') if lo_all[m][t].get('pair')])} AUROC and beats size-matched judges, but the Lean statement alone still carries much of the signal ({rg([lo_all[m][t]['lean_only_own_heads']['auroc'] for m in lo_all if m in MODELS for t in ('B1', 'V1', 'V6')])}). Real collections are the next test.</div>
 </header>
 
 <section>
@@ -414,10 +445,10 @@ def main():
 <section>
   <h2>2. Method</h2>
   <ol>
-    <li><strong>Corresponding pairs.</strong> Take informal statements with a Lean formalization that is known to match. Any autoformalization dataset serves; the pilot uses miniF2F and Lean-Workbook.</li>
+    <li><strong>Corresponding pairs.</strong> Take informal statements with a Lean formalization that is known to match. Any autoformalization dataset serves; we use miniF2F and Lean-Workbook.</li>
     <li><strong>A taxonomy of unfaithful formalization.</strong> Name the kinds of mismatch the probes should learn to recognise (section 3.1).</li>
-    <li><strong>Controlled perturbation.</strong> Apply each kind to the syntax tree of the correct Lean statement, producing a synthetic unfaithful formalization of that kind. Lean then certifies that the result compiles and that its meaning really changed; edits that cannot be certified are set aside. <span class="muted">In the pilot the edits are made on a lossless token tree of the statement, not yet on Lean's own syntax tree.</span></li>
-    <li><strong>Encoding.</strong> A language model reads the informal statement together with the perturbed Lean statement. The pilot uses specialist fine-tuned autoformalizers (Goedel first); whether a specialist is needed has not been shown.</li>
+    <li><strong>Controlled perturbation.</strong> Apply each kind to the syntax tree of the correct Lean statement, producing a synthetic unfaithful formalization of that kind. Lean then certifies that the result compiles and that its meaning really changed; edits that cannot be certified are set aside. <span class="muted">The edits are made on a lossless token tree of the statement, not yet on Lean's own syntax tree.</span></li>
+    <li><strong>Encoding.</strong> A language model reads the informal statement together with the perturbed Lean statement. We use four specialist autoformalizers (Goedel first); on the pilot, a general chat model of the same size works about as well (section 3.4).</li>
     <li><strong>Probing.</strong> Read the internal states the model produced and fit a classifier on the training problems to predict that kind of unfaithfulness. Then merge two, several or all kinds, to see what is gained or lost as the classifier is asked for a more general notion of unfaithfulness.</li>
     <li><strong>Testing.</strong> Score held-out problems. Then score state-of-the-art autoformalizers in the wild, which today are agentic systems such as Claude Code or Codex, not specialist models: ask them to formalize hard statements, and when our classifier flags the result, check by hand how often it is right. <span class="muted">The second half has not been run.</span></li>
   </ol>
@@ -426,19 +457,19 @@ def main():
 <section>
   <h2>3. Experiments</h2>
   <h3>3.1 Taxonomy</h3>
-  <p><strong>Sources.</strong> The seven categories and their example transformations come from the project plan, which was drafted with Claude. The instances under T1–T4 were chosen by Claude while implementing it. T5 and T6 follow two examples given by a Lean expert (natural numbers become reals; if A and B then C becomes if A then C); the other variants under them were added by Claude. T7 is on hold. The pilot data below predates T5 and T6, so they have no examples here; they are part of the scale run.</p>
+  <p><strong>Sources.</strong> The seven categories and their example transformations come from the project plan, which was drafted with Claude. The instances under T1–T4 were chosen by Claude while implementing it. T5 and T6 follow two examples given by a Lean expert (natural numbers become reals; if A and B then C becomes if A then C); the other variants under them were added by Claude. T7 is on hold.{' The pilot data predates T5 and T6, so they have no examples here; they are part of the scale run.' if 'T5' not in st['groups_by_taxonomy'] else ''}</p>
   {table(tax_head, tax_rows(False))}
-  <p class="muted">Each example is a real perturbation from the pilot, shown without its proof. T1–T3 edit only the conclusion; T4 edits only hypotheses. "EQ" rewrites change the text and keep the meaning; they are controls, not unfaithful examples.</p>
+  <p class="muted">Each example is a real perturbation from the data, shown without its proof. T1–T3 edit only the conclusion; T4 edits only hypotheses; T5 changes types; T6 drops a clause. "EQ" rewrites change the text and keep the meaning; they are controls, not unfaithful examples.</p>
 
   <h3>3.2 Setting</h3>
   <dl>
     <dt>Encoding model</dt><dd>Goedel-Formalizer-V2-8B (primary). Kimina-Autoformalizer-7B, Herald_translator and StepFun-Formalizer-7B run through the same pipeline.</dd>
     <dt>Data</dt><dd>{st['source_examples']} problems: {', '.join(f'{v} from {k}' for k, v in st['originals_by_dataset'].items())}. {st['originals_faithful']} compile under Lean 4.33 with current Mathlib and are used.</dd>
-    <dt>Perturbations</dt><dd>{st['candidates']} candidates from T1–T4 and the equivalent rewrites; up to one per instance and four per category for each problem.</dd>
+    <dt>Perturbations</dt><dd>{st['candidates']} candidates from {', '.join(t for t in ('T1', 'T2', 'T3', 'T4', 'T5', 'T6') if t in st['groups_by_taxonomy'])} and the equivalent rewrites; up to one per instance and four per category for each problem. The main comparisons use T1–T4 so that they stay comparable across runs; T5 and T6 have their own experiments.</dd>
     <dt>Unfaithful, kind 1</dt><dd><strong>Truth-flipping</strong>: {n_flip} edits with a Lean proof of the original and a Lean proof that the edited statement is false.</dd>
     <dt>Unfaithful, kind 2</dt><dd><strong>Still true, meaning changed</strong>: {n_vp} edits where both statements are proved and neither follows from the other by simple steps; {n_vpc} also have a Lean witness that the edited part differs.</dd>
     <dt>Faithful</dt><dd>The {st['originals_faithful']} original pairs, and {n_ctl} equivalent rewrites proved equivalent in Lean.</dd>
-    <dt>Split</dt><dd>70 / 15 / 15 by source problem, stratified by dataset and topic; every variant of a problem stays in its split.{(' The two sources overlap a little: ' + str(rpt['overlap']['summary']['natural_language']['near_duplicates_cos>=0.9']) + ' of the 100 miniF2F problems appear almost verbatim in Lean-Workbook, so results across the two datasets are not fully independent.') if rpt.get('overlap') else ''}</dd>
+    <dt>Split</dt><dd>70 / 15 / 15 by source problem, stratified by dataset and topic; every variant of a problem stays in its split.{(' The two sources overlap a little: ' + str(rpt['overlap']['summary']['natural_language']['near_duplicates_cos>=0.9']) + ' of the ' + str(rpt['overlap']['summary']['natural_language']['n_minif2f']) + ' miniF2F problems appear almost verbatim in Lean-Workbook, so results across the two datasets are not fully independent.') if rpt.get('overlap') else ''}</dd>
     <dt>Model input</dt><dd>"Natural language statement: … Lean formalisation: …" as one user turn in the model's chat format. No label or category appears in the input.</dd>
     <dt>Internal state</dt><dd>Residual stream at the final input token, every layer.</dd>
     <dt>Classifier</dt><dd>Logistic regression on standardised activations, one per layer; layer and regularisation chosen on the validation problems.</dd>
@@ -451,20 +482,20 @@ def main():
   {chart(g)}
   <p class="muted">Dots are test AUROC; bars are 95% intervals from resampling test problems. Hover a dot for the numbers.</p>
   {table(["Comparison", "Test unfaithful / faithful", "Selected probe: attention heads, pair", "Same, Lean alone", "Linear one-layer probe, pair", "Same, Lean alone", "TF-IDF", "ModernBERT"], res_rows, num=(1,))}
-  <p class="muted">The chart shows the linear one-layer probe. The selected probe (top 64 attention heads, linear, shared by the four models) is in the first two columns; its Lean-alone control re-ranks the heads on activations from the Lean statement alone, so it gets the same chance to pick its best heads.</p>
+  <p class="muted">The chart shows the linear one-layer probe. The selected probe ({sel_name}, shared by the four models) is in the first two columns; its Lean-alone control re-ranks the heads on activations from the Lean statement alone, so it gets the same chance to pick its best heads.</p>
   {table(["Encoding model", "Truth-flipping: pair / Lean alone", "Still true: pair / Lean alone", "Still true vs rewrites: pair / Lean alone"], [[MODELS[m]] + [f"{f3(lo_all[m][t]['pair']['auroc'])} / {f3(lo_all[m][t]['lean_only_own_heads']['auroc'])}" for t in ("B1", "V1", "V6")] for m in lo_all if m in MODELS], num=(1, 2, 3)) if lo_all else ""}
-  <p>With the selected probe, seeing the informal statement adds 0.04–0.13 AUROC over the Lean statement alone on Goedel and StepFun, most on the still-true class (0.964 against 0.837 on Goedel). For Herald and Kimina against equivalent rewrites the gain is small (0.02–0.05).</p>
+  <p>With the selected probe, seeing the informal statement adds, over the Lean statement alone, {'; '.join(f"{rg([lo_all[m][t]['pair']['auroc'] - lo_all[m][t]['lean_only_own_heads']['auroc'] for m in lo_all if m in MODELS and lo_all[m][t].get('pair')])} {lab}" for t, lab in (('B1', 'on truth-flipping edits'), ('V1', 'on still-true edits'), ('V6', 'against equivalent rewrites')))} AUROC (four autoformalizers).</p>
   <p>The probe separates both kinds of unfaithful statement from faithful ones, and beats the text baselines in each comparison. The second and third rows contain only true statements, so truth value cannot explain them; the third compares two groups that were both edited. In every row the probe that sees only the Lean statement is not far behind, which is the caveat stated at the top.</p>
-  {('<h3>Against size-matched judges</h3>' + table(["Encoding model", "Comparison", "Selected probe", "Qwen2.5-7B judge", "Llama-3.1-8B judge", "Probe − Qwen", "Probe − Llama"], jrows, num=(2, 3, 4)) + '<p class="muted">Same test rows for every scorer; differences with 95% intervals from resampling test problems. Judge scores are the one-word answer; the variant that reasons before answering is ' + ('weaker (Qwen 0.87 / 0.75 / 0.74, Llama 0.80 / 0.75 / 0.74 on the three comparisons for these rows), so the one-word score is the stronger baseline; details on FormalIn2-Logs.' if cot_done else 'still running.') + '</p><p>Every probe scores above the Llama judge, significantly so except for Kimina on still-true edits. Goedel and StepFun beat the Qwen judge in every comparison (by 0.04 on truth-flipping edits, 0.08–0.10 on still-true ones, 0.13–0.15 against equivalent rewrites). Kimina and Herald tie the Qwen judge on truth-flipping and still-true edits and beat it by 0.12–0.13 against equivalent rewrites. The judges are weakest where the edit keeps the statement true and the comparison is with another rewritten statement.</p>') if jrows else ''}
+  {('<h3>Against size-matched judges</h3>' + table(["Encoding model", "Comparison", "Selected probe", "Qwen2.5-7B judge", "Llama-3.1-8B judge", "Probe − Qwen", "Probe − Llama"], jrows, num=(2, 3, 4)) + '<p class="muted">Same test rows for every scorer; differences with 95% intervals from resampling test problems. Judge scores are the one-word answer; the variant that reasons before answering is ' + ('weaker (' + ', '.join(f"{JN[k].split(',')[0]} {' / '.join(f3(jev[k][t]['auroc']) for t in ('B1', 'V1', 'V6') if t in jev[k])}" for k in jev if k.endswith(':cot')) + '), so the one-word score is the stronger baseline; details on FormalIn2-Logs.' if cot_done else 'still running.') + '</p><p>' + judge_sentence({m: {t: pvj[m][t]['qwen7b:direct'] for t in ('B1', 'V1', 'V6') if 'qwen7b:direct' in pvj[m].get(t, {})} for m in pvj if m in MODELS}, 'the Qwen judge') + ' ' + judge_sentence({m: {t: pvj[m][t]['llama8b:direct'] for t in ('B1', 'V1', 'V6') if 'llama8b:direct' in pvj[m].get(t, {})} for m in pvj if m in MODELS}, 'the Llama judge') + ' The judges are weakest where the edit keeps the statement true and the comparison is with another rewritten statement.</p>') if jrows else ''}
   {robust}
   {pos_block}
   {pc_line}
   {gen_block}
   <h3>One probe per category, or one for all?</h3>
   {table(["Category", "Test unfaithful", "Probe trained on this category", "Joint probe, scored on this category", "Probe that never saw this category", "Selected probe, problem-matched originals", "Leak check before the Lean: all → matched originals"], cat_rows, num=(1, 2, 3, 4, 5))}
-  <p class="muted">Truth-flipping edits, Goedel. The first three columns use the linear one-layer probe. Merging the categories costs little, and a probe trained without a category mostly still detects it; T4 is the exception and has few test examples. The last two columns fix a leak: hypothesis edits exist only for problems with hypotheses, so a category probe could partly recognise such problems from the informal text. Restricting the faithful side to the originals of the same problems removes it (the position that has not seen the Lean falls to chance) and leaves the category probes as strong as before (selected probe at the last Lean token).</p>
+  <p class="muted">Truth-flipping edits, Goedel. The first three columns use the linear one-layer probe; for T5 and T6 "never saw this category" means trained on T1–T4 only. Merging the categories costs little. A probe that never saw a category still detects it well except for {', '.join(t for t in ('T1', 'T2', 'T3', 'T4', 'T5', 'T6') if ((g.get(f'C1_{t}|final') or g.get(f'U_{t}|final') or {}).get('auroc') or 1) < 0.85) or 'none'}, so those kinds need their own training examples. The last two columns fix a leak: a category probe could partly recognise from the informal text which problems have edits of that kind. Restricting the faithful side to the originals of the same problems, with one edit per problem, removes it (selected probe at the last Lean token). Remaining values above 0.5 in the last column are the padding artefact described under "Where the signal is read".</p>
   {"<img src='figures/taxonomy_comparison.png' alt='Test AUROC by category for the four models: specialised probe, joint probe, and a probe that never saw the category' style='width:100%;border:1px solid var(--line);border-radius:6px;background:#fff'>" if (out / 'figures' / 'taxonomy_comparison.png').exists() else ''}
-  <p class="muted">All four encoding models. Blue: a probe trained on that category only; green: the joint probe scored on that category; orange: a probe trained on the other three categories (linear one-layer probe). Only hypothesis edits (T4) are hard to detect without having seen them.</p>
+  <p class="muted">All four encoding models. Blue: a probe trained on that category only; green: the joint probe scored on that category; orange: a probe trained on the other categories (linear one-layer probe). The figure covers T1–T4; T5 and T6 are in the table above.</p>
   {(lambda bl: ('<h3>By scope of the edit</h3><p>Results barely depend on how much of the statement the edit touches. Goedel, probe trained on both kinds, against the test originals: ' + '; '.join(f"{lv} ({ {'P1': 'one component', 'P2': 'a relationship', 'P3': 'structure'}.get(lv, lv)}) {f3(v['auroc'])}, n = {v['n']}" for lv, v in bl.items()) + '.</p>') if bl else '')(rpt.get('by_level', {}).get('goedel', {}).get('V4', {}))}
   {('<h3>Errors at a fixed threshold</h3>' + "<img src='figures/confusion_goedel.png' alt='Test confusion matrices for eight experiments, Goedel' style='width:100%;border:1px solid var(--line);border-radius:6px;background:#fff'>" + (lambda c: f"<p class='muted'>Goedel, selected probe, threshold chosen on validation. The joint truth-flipping probe (B1) catches {100 * c['B1']['recall_unfaithful']:.0f}% of unfaithful edits while flagging {100 * c['B1']['false_alarm']:.0f}% of originals; the probe for still-true edits (V1) catches {100 * c['V1']['recall_unfaithful']:.0f}% of them and flags {100 * c['V1']['false_alarm']:.0f}% of originals; the probe against equivalent rewrites (V6) catches {100 * c['V6']['recall_unfaithful']:.0f}% and flags {100 * c['V6']['false_alarm']:.0f}% of the rewrites.</p>")(rpt['confusion']['goedel'])) if (out / 'figures' / 'confusion_goedel.png').exists() and rpt.get('confusion', {}).get('goedel') else ''}
   {table(["Encoding model", "Truth-flipping", "Still true, meaning changed", "Still true vs equivalent rewrites"], model_rows, num=(1, 2, 3))}
@@ -535,8 +566,8 @@ def main():
   <h2>Where things stand</h2>
   <ul>
     <li>Started 2 December 2026 from the plan <code>new_lean_perturbation_version.md</code>. Code, configs, tests and docs are in <code>LeanSteer/new_plan/</code> (package <code>flp</code>); large files under <code>/scratch/users/iacopog/leansteer/new_plan/pilot_v1/</code>.</li>
-    <li>Plan milestones M0–M6 have all been run once on the pilot. T1–T4 are implemented; T5–T7 are registered and return <code>not_implemented</code>.</li>
-    <li>Pilot: {st['source_examples']} source problems, {st['originals_faithful']} usable, {st['originals_proved']} with a Lean proof of the original; {st['candidates']} candidate perturbations; {n_flip} truth-flipping and {n_vp} still-true unfaithful examples; {n_ctl} equivalent controls.</li>
+    <li>Plan milestones M0–M6 have all been run, on the pilot (500 problems) and on a scale run (2,988 problems). T1–T6 are implemented; T7 is registered and returns <code>not_implemented</code> (on hold).</li>
+    <li>{'Pilot' if is_pilot else 'This run'}: {st['source_examples']} source problems, {st['originals_faithful']} usable, {st['originals_proved']} with a Lean proof of the original; {st['candidates']} candidate perturbations; {n_flip} truth-flipping and {n_vp} still-true unfaithful examples; {n_ctl} equivalent controls.</li>
     <li>Running now: {'; '.join(E(x) for x in running) if running else 'nothing'}.</li>
   </ul>
 </section>
@@ -628,13 +659,13 @@ python scripts/build_formalin2.py --out DIR                 # these two pages</p
   {table(pos_head + ["Goedel, category probes T1 / T2 / T3 / T4"], _pos_rows(full=True), num=(4, 5, 6, 7)) if POS else '<p>Not run yet.</p>'}
   {table(["Encoding model", "Comparison", "Last informal token minus last Lean token (Lean first)", "Final token minus last Lean token (Lean first)"], [[MODELS[m], TN.get(t, t), dci(v["B_nl_last"]), dci(v["B_final"])] for m, r in POS.get("minus_lean_first", {}).items() for t, v in r.items() if t in ("B1", "V1", "V6") and "B_nl_last" in v and "B_final" in v]) if POS else ''}
   <p class="muted">Same forward pass, so the difference is what the informal statement adds once the Lean has been read. Each position uses its own selected configuration; 95% intervals from resampling test problems.</p>
-  <p><strong>A leak in the category probes.</strong> At the last informal token, which cannot see the Lean, the T4 probe reaches 0.59–0.68 (T1 and T2 0.54–0.56). The positions cannot know about the edit, so this comes from which problems contribute negatives: hypothesis edits exist only for problems that have hypotheses, and the probe learns to recognise such problems from the text. The comparisons B1, V1 and V6 stay at chance there (0.45–0.53), and the same-problem control in Control B is unaffected, but the per-category numbers, T4 above all, may be inflated by an amount not yet measured; they need a problem-matched set of originals.</p>
+  <p><strong>Two leaks found, both fixed.</strong> (1) Problem selection: edits of a category exist only for some problems (hypothesis edits need hypotheses), so a category probe could recognise such problems from the informal text. Fixed by problem-matched tasks: the faithful side is the originals of the same problems, with one edit per problem. (2) Padding: identical inputs get slightly different activations depending on how their batch was padded (bfloat16), and batches are formed by length, which differs between originals and edits. At positions that cannot see the edit this gives up to about 0.75 AUROC. Control: StepFun recomputed one row at a time without padding (run <code>scale_v2_bs1</code>): the matched leak check falls to 0.47–0.51 and every result at the Lean positions changes by at most 0.003.</p>
 </section>
 
 <section>
   <h2>Control B: surface form</h2>
   {table(["Comparison", "Feature", "Faithful mean", "Unfaithful mean", "AUROC of the feature alone"], [[TN[t], E(n), f"{x['faithful']:.1f}", f"{x['unfaithful']:.1f}", f3(x['auroc_alone'])] for t, v in cb.get('surface_means', {}).items() for n, x in v.items()], num=(2, 3, 4)) if cb else ''}
-  <p class="muted">Test rows. Still-true edits are longer than originals on average (they include inserted hypotheses), so length alone reaches 0.62 there; truth-flipping edits are not.</p>
+  <p class="muted">Test rows. Still-true edits are longer than originals on average (they include inserted hypotheses), so length alone reaches {max([x['auroc_alone'] for x in cb.get('surface_means', {}).get('V1', {}).values()] or [0]):.2f} there; for truth-flipping edits no feature exceeds {max([x['auroc_alone'] for x in cb.get('surface_means', {}).get('B1', {}).values()] or [0]):.2f}.</p>
   {table(["Encoding model", "Comparison", "Edit ranked above its own original", "Rows kept by matching", "AUROC, matched", "AUROC, all rows", "AUROC by token-length quartile"], [[E(MODELS.get(m) or GENERAL.get(m, m)), TN[t], (f"{100 * x['own_original']['share_ranked_above_own_original']:.1f}% of {x['own_original']['pairs']}" if x.get('own_original') else '–'), f"{x['matched']['kept']} of {x['matched']['of']}", f3(x['matched']['auroc_weighted']), f3(x['matched']['auroc_unmatched']), ' · '.join(f3(q['auroc']) for q in x['by_length_quartile'].values())] for m, r in cb.get('models', {}).items() for t, x in r.items()], num=(3, 4, 5)) if cb else ''}
   <p class="muted">Selected probe (top 64 heads, linear). "Own original": each unfaithful variant against the original of the same problem, which has essentially the same length. Matching: coarsened exact matching on token count (quartiles), numerals (0, 1–2, 3+) and operators (tertiles), faithful rows weighted to the unfaithful distribution; after matching every surface feature has AUROC 0.47–0.55.</p>
 </section>
@@ -690,13 +721,13 @@ python scripts/build_formalin2.py --out DIR                 # these two pages</p
 </section>
 
 <section>
-  <h2>Limits of what the pilot shows</h2>
+  <h2>Limits of what the results show</h2>
   <ul>
     <li>A probe on the Lean statement alone reaches most of the pair probe's AUROC in every comparison. The pair adds something, but the main signal is in the statement.</li>
     <li>Synthetic edits can leave statements that look unusual (a negated conclusion, an added hypothesis). The comparison with equivalent rewrites controls for "was edited", not for "looks unusual".</li>
-    <li>The still-true class is small and uneven across instances; hypothesis insertion is a large share.</li>
+    <li>The still-true class is uneven across instances; hypothesis insertion and domain narrowing (T5) are large shares.</li>
     <li>Many candidates remain without any certificate; coverage depends on proof search.</li>
-    <li>Cross-dataset cells and T4 have very few test examples.</li>
+    <li>Both datasets are competition mathematics; nothing yet on research-level statements or on formalizations produced in the wild.</li>
     <li>Lean-Workbook's "correct" formalizations are model-written; some originals may be unfaithful themselves.</li>
     <li>No test yet on formalizations produced by a real system.</li>
   </ul>
