@@ -598,3 +598,9 @@ recommend not running E3–E5 or GRPO; at most one appendix sentence.
 `paper/custom.bib`, `paper/tables/*` (regenerated plus 7 new), `paper/figures/layer_profile.pdf` (new),
 `scripts/paper_figures.py`, `scripts/paper_data/*` (new snapshots), `scripts/judge_steps_variants.py`,
 `scripts/paper1_*_job.sh`, `leansteer/analysis/paper_updates.py`, `leansteer/analysis/modernbert.py`.
+
+### 12.6 Final experiments (2026-12-10)
+
+- **LoRA-tuned Qwen2.5-7B judge** (`scripts/lora_judge.py`; r16, 40M trainable, 34 GPU-min, same prompt/score as the zero-shot judge, fit split falsity labels). Zero-shot val 0.792 → 0.991. Test AUROC 0.992 falsity, 0.992–0.994 sycophancy, 0.84–0.92 provability. Gate R@2/R@5 89–95% / 95–97% (probe 54–67% / 58–78%). Transfer: second recipe 0.977; ProcessBench 0.745 (zero-shot 0.684); PRM800K claims 0.807 (0.817). Paper framing: probe beats zero-shot judges; a fine-tuned judge beats the probe at the cost of a second 7B pass.
+- **Second corruption recipe** (`leansteer/analysis/heldout_recipe.py`, `scripts/paper_data/pu_recipe2.json`): 800 Gemma-3-12B minimal-edit pairs on test problems, strict labels. Unchanged probe 0.881–0.941 (benchmark 0.883–0.937); gate R@5 65–80%; best AUROC among proved for every model; Qwen7B CoT close (wins Kimina at fixed cost, overlapping CIs).
+- **Step-token interventions** (`leansteer/run/steptok.py`, `scripts/paper_data/steptok_results.json`): patching the selected 64 heads restores 96–99% of the feature but 1–3% of the output; steering (20 conditions vs random) in [−0.026, +0.048], only Herald push-true@8 excludes zero (anti-selective).
