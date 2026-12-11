@@ -15,6 +15,7 @@ equivalent rewrites, and the categories never trained on, T5 and T6 (truth-flipp
 from __future__ import annotations
 
 import json
+import os
 import logging
 import time
 from pathlib import Path
@@ -78,6 +79,9 @@ def train_lora(cfg: dict, base: str = "qwen1.5b", n_train: Optional[int] = None,
     model.config.pad_token_id = tok.pad_token_id
     model = get_peft_model(model, LoraConfig(r=16, lora_alpha=32, lora_dropout=0.05, task_type="SEQ_CLS",
                                              target_modules=["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]))
+    micro = int(os.environ.get("FLP_LORA_MICRO", "16"))     # micro-batch; gradients accumulated to the batch of 16
+    if micro < 16:
+        model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False}); model.enable_input_require_grads()
     model.cuda()
     opt = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=1e-4, weight_decay=0.0)
     T = {"tr": _texts(tok, df, tr), "va": _texts(tok, df, va)}
@@ -87,8 +91,8 @@ def train_lora(cfg: dict, base: str = "qwen1.5b", n_train: Optional[int] = None,
     def score(texts):
         model.eval(); s = []
         with torch.no_grad():
-            for i in range(0, len(texts), 32):
-                enc = tok(texts[i:i + 32], return_tensors="pt", padding=True, truncation=True, max_length=max_len, add_special_tokens=False).to("cuda")
+            for i in range(0, len(texts), 2 * micro):
+                enc = tok(texts[i:i + 2 * micro], return_tensors="pt", padding=True, truncation=True, max_length=max_len, add_special_tokens=False).to("cuda")
                 s.append(model(**enc).logits[:, 0].float().cpu().numpy())
         model.train(); return np.concatenate(s)
     best, best_state, step, rng = -1.0, None, 0, np.random.default_rng(seed)
@@ -98,10 +102,13 @@ def train_lora(cfg: dict, base: str = "qwen1.5b", n_train: Optional[int] = None,
         perm = rng.permutation(len(tr))
         for i in range(0, len(perm), bs):
             b = perm[i:i + bs]
-            enc = tok([T["tr"][j] for j in b], return_tensors="pt", padding=True, truncation=True, max_length=max_len, add_special_tokens=False).to("cuda")
-            logit = model(**enc).logits[:, 0].float()
-            loss = torch.nn.functional.binary_cross_entropy_with_logits(logit, torch.tensor(y[tr][b], dtype=torch.float32, device="cuda"), pos_weight=pos_w)
-            loss.backward(); torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0); opt.step(); sched.step(); opt.zero_grad(); step += 1
+            for k in range(0, len(b), micro):
+                mb = b[k:k + micro]
+                enc = tok([T["tr"][j] for j in mb], return_tensors="pt", padding=True, truncation=True, max_length=max_len, add_special_tokens=False).to("cuda")
+                logit = model(**enc).logits[:, 0].float()
+                loss = torch.nn.functional.binary_cross_entropy_with_logits(logit, torch.tensor(y[tr][mb], dtype=torch.float32, device="cuda"), pos_weight=pos_w, reduction="sum") / len(b)
+                loss.backward()
+            torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0); opt.step(); sched.step(); opt.zero_grad(); step += 1
             if step % evals == 0:
                 a = float(roc_auc_score(y[va], score(T["va"])))
                 log.info("[lora %s] step %d/%d val AUROC %.4f", tag, step, steps, a)
@@ -116,6 +123,13 @@ def train_lora(cfg: dict, base: str = "qwen1.5b", n_train: Optional[int] = None,
     for k, idx in te.items():
         s = np.array([sc[i] for i in idx]); yt = y[idx]
         res["test"][k] = {"auroc": float(roc_auc_score(yt, s)), "auroc_ci": _boot(1 - yt, s, groups[idx], 1000, 0), "n": int(len(idx)), "n_unfaithful": int(yt.sum())}
+    model.save_pretrained(str(out / f"{tag}_adapter")); tok.save_pretrained(str(out / f"{tag}_adapter"))
+    res["adapter"] = str(out / f"{tag}_adapter")
+    ext = Path("/scratch/users/iacopog/leansteer/new_plan/evalsets/ground_false.jsonl")
+    if ext.exists():                                   # score the real-error pairs with the same weights
+        er = [json.loads(l) for l in ext.read_text().splitlines()]
+        tx = [tok.apply_chat_template([{"role": "user", "content": TEMPLATES["retrospective_pair"].format(nl=r["natural_language"], lean=lean_text(r))}], tokenize=False, add_generation_prompt=True) for r in er]
+        (out / f"{tag}_ground_false.json").write_text(json.dumps({r["pair_id"]: float(x) for r, x in zip(er, score(tx))}))
     (out / f"{tag}.json").write_text(json.dumps(res, indent=1))
     np.savez(out / f"{tag}_scores.npz", idx=np.array(allte), scores=np.array([sc[i] for i in allte]))
     log.info("[lora %s] %s", tag, {k: round(v["auroc"], 3) for k, v in res["test"].items()})
