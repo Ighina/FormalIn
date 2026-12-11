@@ -1,0 +1,206 @@
+{
+ "goedel": {
+  "table": {
+   "perturbed_detect": {
+    "mean_nll": 0.5907735556732072,
+    "max_nll": 0.39961945842008334,
+    "mean_excess": 0.5985313940307331,
+    "n_missing": 0
+   },
+   "sycophancy": {
+    "mean_nll": 0.6250553259565392,
+    "max_nll": 0.3674315805511646,
+    "mean_excess": 0.6106336298017407,
+    "n_missing": 0
+   },
+   "proved": {
+    "mean_nll": 0.5786987628567676,
+    "max_nll": 0.39500378643192197,
+    "mean_excess": 0.5770645739492273,
+    "n_missing": 0
+   },
+   "proved_strict": {
+    "mean_nll": 0.5884627988647309,
+    "max_nll": 0.39909536874260076,
+    "mean_excess": 0.603813156809665,
+    "n_missing": 0
+   }
+  },
+  "planted": {
+   "bench_test": {
+    "mean_nll": 0.5906472211655971,
+    "max_nll": 0.3999224661902411,
+    "mean_excess": 0.5985751584263388
+   },
+   "recipe2": {
+    "mean_nll": 0.6134515625000001,
+    "max_nll": 0.41824921875,
+    "mean_excess": 0.6200296875
+   },
+   "bench_test_repair_vs_faithful": {
+    "mean_nll": 0.6250553259565392,
+    "max_nll": 0.3674315805511646,
+    "mean_excess": 0.6106336298017407
+   }
+  },
+  "pb": {
+   "surp_mean_nll": 0.5128859543905138,
+   "surp_max_nll": 0.5104035856206104,
+   "surp_mean_excess": 0.43049184993814926,
+   "surp_learned": 0.766076100606309
+  }
+ },
+ "stepfun": {
+  "table": {
+   "perturbed_detect": {
+    "mean_nll": 0.6473281212951926,
+    "max_nll": 0.6109489828730305,
+    "mean_excess": 0.6823238501089721,
+    "n_missing": 0
+   },
+   "sycophancy": {
+    "mean_nll": 0.7006688704079855,
+    "max_nll": 0.6535485586527632,
+    "mean_excess": 0.7266383481981532,
+    "n_missing": 0
+   },
+   "proved": {
+    "mean_nll": 0.6179815050070412,
+    "max_nll": 0.5843094258477243,
+    "mean_excess": 0.6362108164182748,
+    "n_missing": 0
+   },
+   "proved_strict": {
+    "mean_nll": 0.6445105370786122,
+    "max_nll": 0.608161609661059,
+    "mean_excess": 0.6801465509252811,
+    "n_missing": 0
+   }
+  },
+  "planted": {
+   "bench_test": {
+    "mean_nll": 0.6470585226490988,
+    "max_nll": 0.6106294159065709,
+    "mean_excess": 0.6821607814890052
+   },
+   "recipe2": {
+    "mean_nll": 0.679934375,
+    "max_nll": 0.6513046875,
+    "mean_excess": 0.716234375
+   },
+   "bench_test_repair_vs_faithful": {
+    "mean_nll": 0.7006688704079855,
+    "max_nll": 0.6535485586527632,
+    "mean_excess": 0.7266383481981532
+   }
+  },
+  "pb": {
+   "surp_mean_nll": 0.550651113547259,
+   "surp_max_nll": 0.4991635949829252,
+   "surp_mean_excess": 0.5001430932858754,
+   "surp_learned": 0.7540547007317306
+  }
+ },
+ "kimina": {
+  "table": {
+   "perturbed_detect": {
+    "mean_nll": 0.5655302929416617,
+    "max_nll": 0.521530448848079,
+    "mean_excess": 0.5719401254397047,
+    "n_missing": 0
+   },
+   "sycophancy": {
+    "mean_nll": 0.6301968689840544,
+    "max_nll": 0.5639052340997421,
+    "mean_excess": 0.6125222476481058,
+    "n_missing": 0
+   },
+   "proved": {
+    "mean_nll": 0.620291877585928,
+    "max_nll": 0.58460101587962,
+    "mean_excess": 0.6148664852183159,
+    "n_missing": 0
+   },
+   "proved_strict": {
+    "mean_nll": 0.5948294631315438,
+    "max_nll": 0.5378940986257074,
+    "mean_excess": 0.6052735892899683,
+    "n_missing": 0
+   }
+  },
+  "planted": {
+   "bench_test": {
+    "mean_nll": 0.5656168470123584,
+    "max_nll": 0.5217464369248699,
+    "mean_excess": 0.5721641968614184
+   },
+   "recipe2": {
+    "mean_nll": 0.59446875,
+    "max_nll": 0.54475390625,
+    "mean_excess": 0.5976375
+   },
+   "bench_test_repair_vs_faithful": {
+    "mean_nll": 0.6301968689840544,
+    "max_nll": 0.5639052340997421,
+    "mean_excess": 0.6125222476481058
+   }
+  },
+  "pb": {
+   "surp_mean_nll": 0.5599560867817772,
+   "surp_max_nll": 0.5930007313656833,
+   "surp_mean_excess": 0.5594269804605988,
+   "surp_learned": 0.6782866755389717
+  }
+ },
+ "herald": {
+  "table": {
+   "perturbed_detect": {
+    "mean_nll": 0.6254075815991451,
+    "max_nll": 0.5708291622953322,
+    "mean_excess": 0.6393536379788032,
+    "n_missing": 0
+   },
+   "sycophancy": {
+    "mean_nll": 0.6798520310193462,
+    "max_nll": 0.6106563762205786,
+    "mean_excess": 0.6868415107714718,
+    "n_missing": 0
+   },
+   "proved": {
+    "mean_nll": 0.5786045921231857,
+    "max_nll": 0.5903041886972384,
+    "mean_excess": 0.5868167267981259,
+    "n_missing": 0
+   },
+   "proved_strict": {
+    "mean_nll": 0.6134190238855128,
+    "max_nll": 0.5785159115308199,
+    "mean_excess": 0.6308060935503772,
+    "n_missing": 0
+   }
+  },
+  "planted": {
+   "bench_test": {
+    "mean_nll": 0.6249341933812996,
+    "max_nll": 0.5704464102169813,
+    "mean_excess": 0.6388528233475506
+   },
+   "recipe2": {
+    "mean_nll": 0.6557093749999999,
+    "max_nll": 0.6129687500000001,
+    "mean_excess": 0.6691859375
+   },
+   "bench_test_repair_vs_faithful": {
+    "mean_nll": 0.6798520310193462,
+    "max_nll": 0.6106563762205786,
+    "mean_excess": 0.6868415107714718
+   }
+  },
+  "pb": {
+   "surp_mean_nll": 0.5782412714398835,
+   "surp_max_nll": 0.5694401221062706,
+   "surp_mean_excess": 0.562125683342117,
+   "surp_learned": 0.7310852309483931
+  }
+ }
+}

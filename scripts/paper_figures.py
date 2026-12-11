@@ -144,28 +144,29 @@ TASKS = [("perturbed_detect", "Falsity"), ("sycophancy", "Sycophancy"), ("proved
 
 
 def tab_probe():
-    T = D["table"]
+    T = D["table"]; SU = _pu("surprisal") or {}
     lines = [r"\begin{table*}[t]", r"\centering", r"\small", r"\setlength{\tabcolsep}{4.5pt}",
-             r"\begin{tabular}{llrcccc}", r"\toprule",
-             r"Task & Model & $n_{\text{test}}$ & Probe [95\% CI] & ModernBERT & Qwen2.5-7B & Llama-3.1-8B \\",
+             r"\begin{tabular}{llrccccc}", r"\toprule",
+             r"Task & Model & $n_{\text{test}}$ & Probe [95\% CI] & Surprisal & ModernBERT & Qwen2.5-7B & Llama-3.1-8B \\",
              r"\midrule"]
     for t, tn in TASKS:
         for i, m in enumerate(MODELS):
             r = T[m][t]
-            vals = [r["probe"], r["modernbert"], r["qwen7b"], r["llama8b"]]
+            vals = [r["probe"], SU[m]["table"][t]["mean_nll"], r["modernbert"], r["qwen7b"], r["llama8b"]]
             best = max(vals)
             f = [(r"\textbf{%.3f}" % v) if v == best else "%.3f" % v for v in vals]
             probe = f"{f[0]} [{r['probe_ci'][0]:.3f}, {r['probe_ci'][1]:.3f}]"
             first = (r"\multirow{4}{*}{%s}" % tn) if i == 0 else ""
-            lines.append(f"{first} & {NAMES[m]} & {r['n_test']:,} & {probe} & {f[1]} & {f[2]} & {f[3]} \\\\")
+            lines.append(f"{first} & {NAMES[m]} & {r['n_test']:,} & {probe} & {f[1]} & {f[2]} & {f[3]} & {f[4]} \\\\")
         mean = lambda k: sum(T[m][t][k] for m in MODELS) / 4  # noqa: E731
-        lines.append(r" & \textit{mean} & & %.3f & %.3f & %.3f & %.3f \\" % tuple(
-            mean(k) for k in ["probe", "modernbert", "qwen7b", "llama8b"]))
+        lines.append(r" & \textit{mean} & & %.3f & %.3f & %.3f & %.3f & %.3f \\" % (
+            mean("probe"), sum(SU[m]["table"][t]["mean_nll"] for m in MODELS) / 4, mean("modernbert"), mean("qwen7b"), mean("llama8b")))
         lines.append(r"\midrule" if t != TASKS[-1][0] else r"\bottomrule")
     lines += [r"\end{tabular}",
               r"\caption{Test AUROC on FaithformBench-AF (354 held-out problems). The probe reads the "
               r"autoformalizer's attention heads over the premises and step \emph{before} any output is "
-              r"generated; one configuration is shared by all four models. ModernBERT is fine-tuned per "
+              r"generated; one configuration is shared by all four models. Surprisal: the autoformalizer's mean negative "
+              r"log-likelihood of the step's tokens given the same prompt (lower = more true; no training). ModernBERT is fine-tuned per "
               r"model and task on the same training problems; the judges are size-matched to the "
               r"autoformalizers and score $\log P(\textsc{true})-\log P(\textsc{false})$. Judge and "
               r"ModernBERT scores for the falsity task do not depend on the autoformalizer's weights; ModernBERT is trained separately per model "
@@ -469,12 +470,49 @@ def tab_backbone():
 # ---------------------------------------------------------------- Round-2: gate at a fixed cost (falsity probe)
 GC_MAIN = [("sweep_falsity", "Falsity probe (ours)"), ("sweep_sycophancy", "Sycophancy probe"), ("probe_falsity_backbone", "Falsity probe, backbone"),
            ("judge:qwen7b:direct", "Qwen2.5-7B judge"), ("judge:llama8b:direct", "Llama-3.1-8B judge"), ("judge:qwen14b:direct", "Qwen2.5-14B judge"),
-           ("judge:qwen14b:cot", "Qwen2.5-14B judge, CoT"), ("modernbert_perturbed_detect", "ModernBERT"), ("learned:output", "Output-side (learned)")]
+           ("judge:qwen14b:cot", "Qwen2.5-14B judge, CoT"), ("surprisal_mean_nll", "Surprisal (mean NLL)"),
+           ("modernbert_perturbed_detect", "ModernBERT"), ("learned:output", "Output-side (learned)")]
 
 
 def _gc_cell(g, a):
     return pct(g[f"cost@{a}"]["recall"])
 
+
+
+def tab_pipeline():
+    d = _pu("pb_pipeline")
+    if not d:
+        return
+    R = d["models"]
+    rows = [("prover", "Prover only (flag refuted)", None), ("probe_ffb", "Probe, FaithformBench", "probe_ffb"),
+            ("probe_ffb+pb", "Probe, + ProcessBench train", "probe_ffb+pb"), ("surp_mean_nll", "Surprisal (mean NLL)", "surp_mean_nll"),
+            ("lenpos", "Length + position", "lenpos"), ("judge_qwen7b", "Qwen2.5-7B judge", "judge_qwen7b"),
+            ("judge_qwen14b_cot", "Qwen2.5-14B judge, CoT", "judge_qwen14b_cot"), ("judge_gemma12b_cot", "Gemma-3-12B judge, CoT", "judge_gemma12b_cot"),
+            ("critic_gemma12b", "Gemma-3-12B critic", None)]
+    L = [r"\begin{table*}[t]", r"\centering", r"\small", r"\setlength{\tabcolsep}{3.5pt}",
+         r"\begin{tabular}{l" + "ccc" * 4 + "}", r"\toprule",
+         " & " + " & ".join(r"\multicolumn{3}{c}{%s ($n_{\text{rep}}{=}%d$)}" % (NAMES[m], R[m]["gate"]["n_rep"]) for m in MODELS) + r" \\",
+         "".join(r"\cmidrule(lr){%d-%d}" % (2 + 3 * j, 4 + 3 * j) for j in range(4)),
+         "Detector & " + " & ".join(["F1 & +prover & R@5"] * 4) + r" \\", r"\midrule"]
+    for k, lab, gk in rows:
+        cells = []
+        for m in MODELS:
+            P = R[m]["pipelines"]
+            if k == "prover":
+                cells += ["--", "%.2f" % P["prover"]["f1"], "--"]
+            elif k.startswith("critic"):
+                cells += ["%.2f" % d["text"][k]["alone"]["f1"], "%.2f" % P[k + "+prover"]["f1"], "--"]
+            else:
+                cells += ["%.2f" % P[k]["f1"], "%.2f" % P[k + "+prover"]["f1"], "%d" % round(100 * R[m]["gate"][gk]["r@0.05"])]
+        L.append(lab + " & " + " & ".join(cells) + r" \\")
+    L += [r"\bottomrule", r"\end{tabular}",
+          r"\caption{ProcessBench as a verification pipeline (%d erroneous solutions disjoint from FaithformBench, %d correct "
+          r"solutions of FaithformBench test problems). F1: ProcessBench first-error F1 of the detector alone and combined with the prover "
+          r"(a paragraph is flagged if the detector rejects it or its formalization is refuted); thresholds cross-fitted over solutions. "
+          r"R@5: silent repairs (erroneous paragraph, proved) caught when refusing 5\%% of faithful successes (correct paragraph, proved). "
+          r"Text-only detectors do not depend on the autoformalizer except through the prover.}" % (d["n"]["solutions_err"], d["n"]["solutions_cor"]),
+          r"\label{tab:pipeline}", r"\end{table*}"]
+    (TAB / "pipeline.tex").write_text("\n".join(L) + "\n")
 
 def fig_gate_cost():
     G = _pu("gate_cost")
@@ -482,6 +520,7 @@ def fig_gate_cost():
         return
     show = [("sweep_falsity", "Falsity probe (ours)", C[0], "-"), ("sweep_sycophancy", "Sycophancy probe", C[0], (0, (2, 1.2))),
             ("judge:qwen7b:direct", "Qwen2.5-7B judge", C[1], "--"), ("judge:qwen14b:cot", "Qwen2.5-14B CoT", C[2], "-."),
+            ("surprisal_mean_nll", "Surprisal", C[4], (0, (4, 1.5, 1, 1.5))),
             ("modernbert_perturbed_detect", "ModernBERT", C[3], (0, (1, 1.2))), ("random", "Random", GREY, ":")]
     fig, axes = plt.subplots(1, 4, figsize=(6.3, 2.0), sharey=True)
     for ax, m in zip(axes, MODELS):
@@ -542,6 +581,7 @@ def tab_gate_ext_cost():
                           ("judge:qwen7b:direct", "Qwen2.5-7B"), ("judge:qwen7b:cot", "Qwen2.5-7B CoT"), ("judge:llama8b:direct", "Llama-3.1-8B"),
                           ("judge:gemma12b:direct", "Gemma-3-12B"), ("judge:gemma12b:cot", "Gemma-3-12B CoT"),
                           ("judge:qwen14b:direct", "Qwen2.5-14B"), ("judge:qwen14b:cot", "Qwen2.5-14B CoT"),
+                          ("surprisal_mean_nll", "Surprisal (mean NLL)"), ("surprisal_max_nll", "Surprisal (max NLL)"),
                           ("modernbert_perturbed_detect", "ModernBERT (falsity)"), ("modernbert_sycophancy", "ModernBERT (sycophancy)"),
                           ("learned:output", "Output-side (learned)"), ("learned:output+probe", "Output + probe (learned)"),
                           ("combo:qwen7b:rank", "Probe + Qwen-7B (rank)"), ("combo:qwen14b:rank", "Probe + Qwen-14B (rank)"),
@@ -575,6 +615,7 @@ if __name__ == "__main__":
     fig_landscape()
     fig_patch()
     tab_probe()
+    tab_pipeline()
     tab_gate_cost()
     tab_labels()
     fig_layers()

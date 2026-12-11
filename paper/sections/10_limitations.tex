@@ -1,7 +1,7 @@
 \section*{Limitations}
 
-\paragraph{One benchmark, one corruption recipe.}
-The main results rest on FaithformBench-AF, whose errors were planted by an LLM; a second planting recipe gives the same numbers (\S\ref{sec:scope}), but natural errors are read less well (0.67--0.80 refitted), and the benchmark-trained readout does not transfer without refitting (\S\ref{sec:scope}). The gate evaluation has 203--293 silent repairs per model, so recall intervals are about $\pm$0.05--0.08.
+\paragraph{Planted errors.}
+The main results rest on FaithformBench-AF, whose errors were planted by an LLM. A second planting recipe gives the same numbers, and the model's surprisal at the step does not explain them, but natural errors are read less well (0.67--0.80 refitted), the benchmark-trained readout does not transfer without refitting, and on ProcessBench solutions larger zero-shot judges are better gates than any probe (\S\ref{sec:scope}, Appendix~\ref{app:pipeline}). The gate evaluation has 203--293 silent repairs per model, so recall intervals are about $\pm$0.05--0.08.
 
 \paragraph{What a gate needs.}
 The falsity probe is a learned readout: it needs labelled true and corrupted steps from the target distribution (\S\ref{sec:scope}). Its precision depends on how common silent repairs are. Among proved outputs they make up 20--27\% of the held-out benchmark steps; if they made up 2\%, 35--41\% of the steps refused at a 2\% cost would be silent repairs, and 75--79\% if they made up 10\%.

@@ -396,6 +396,12 @@ def gate_cost(models, out: Path, n_boot: int = 1000) -> dict:
             S[nm] = pd.Series(z[task], index=z["uids"]).reindex(te.uid).to_numpy(dtype=float)
             zz = np.load(run.root / m / "modernbert_global" / f"scores_{task}_lr3e-05.npz", allow_pickle=True)
             S[f"modernbert_{task}"] = pd.Series(zz["scores"], index=zz["uids"]).reindex(te.uid).to_numpy(dtype=float)
+        sp = run.root / "surprisal" / f"{m}_holdout.npz"
+        if sp.exists():   # training-free control: the autoformalizer's mean NLL of the step's tokens (high = looks true)
+            zs = np.load(sp, allow_pickle=True); names = [str(x) for x in zs["names"]]
+            Fs = pd.DataFrame(zs["feats"], index=[str(u) for u in zs["uids"]], columns=names).reindex(te.uid)
+            for k in ("mean_nll", "max_nll", "mean_excess"):
+                S[f"surprisal_{k}"] = -Fs[k].fillna(Fs[k].median()).to_numpy(dtype=float)
         assert all(np.isfinite(S[k]).all() for k in ("sweep_sycophancy", "sweep_falsity", "modernbert_sycophancy", "modernbert_perturbed_detect"))
         is_p = te.is_perturbed.astype(bool).to_numpy(); v = te.verdict.to_numpy(); g = te.problem_id.to_numpy()
         syc = is_p & (v == "Proved"); good = ~is_p & (v == "Proved"); proved = v == "Proved"

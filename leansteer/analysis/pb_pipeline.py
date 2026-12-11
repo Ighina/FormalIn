@@ -192,6 +192,15 @@ def run_gpu(cfg: dict, model: str) -> None:
     generate_with_signals(gcfg, model, rows[rows.split == "test"].reset_index(drop=True), d, backend)
 
 
+def run_surp_holdout(cfg: dict, model: str) -> None:
+    """Surprisal on the 3,000 fresh held-out gate rows of ``model`` (ext_bench_holdout/steps.<model>.parquet)."""
+    from leansteer.run.collect import get_backend
+    rows = pd.read_parquet(config.run_dir("af_ctx") / "ext_bench_holdout" / f"steps.{model}.parquet")
+    backend = get_backend(cfg, model); backend.capture_layers = []
+    sd = config.run_dir("af_ctx") / "surprisal"; sd.mkdir(exist_ok=True)
+    surprisal(backend, cfg, rows, sd / f"{model}_holdout.npz")
+
+
 def judge_prep() -> Path:
     rows = load_rows(); rows = rows[rows.split == "test"]
     jd = config.run_dir("af_ctx") / "judge"
@@ -202,7 +211,7 @@ def judge_prep() -> Path:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["build", "gpu", "judge-prep", "eval"])
+    ap.add_argument("cmd", choices=["build", "gpu", "judge-prep", "eval", "surp-holdout"])
     ap.add_argument("-c", "--config", default="configs/context.yaml")
     ap.add_argument("--models", nargs="+", default=MODELS)
     a = ap.parse_args()
@@ -210,6 +219,9 @@ def main():
     cfg = load_config(a.config)
     if a.cmd == "build":
         print(build(cfg)); print(judge_prep())
+    elif a.cmd == "surp-holdout":
+        for m in a.models:
+            run_surp_holdout(cfg, m)
     elif a.cmd == "judge-prep":
         print(judge_prep())
     elif a.cmd == "gpu":

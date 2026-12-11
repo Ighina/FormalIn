@@ -1,0 +1,24 @@
+\begin{table*}[t]
+\centering
+\small
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{lcccccccccccc}
+\toprule
+ & \multicolumn{3}{c}{Goedel ($n_{\text{rep}}{=}95$)} & \multicolumn{3}{c}{StepFun ($n_{\text{rep}}{=}32$)} & \multicolumn{3}{c}{Kimina ($n_{\text{rep}}{=}35$)} & \multicolumn{3}{c}{Herald ($n_{\text{rep}}{=}66$)} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}\cmidrule(lr){8-10}\cmidrule(lr){11-13}
+Detector & F1 & +prover & R@5 & F1 & +prover & R@5 & F1 & +prover & R@5 & F1 & +prover & R@5 \\
+\midrule
+Prover only (flag refuted) & -- & 0.16 & -- & -- & 0.10 & -- & -- & 0.13 & -- & -- & 0.18 & -- \\
+Probe, FaithformBench & 0.28 & 0.30 & 14 & 0.40 & 0.30 & 31 & 0.22 & 0.18 & 0 & 0.33 & 0.28 & 29 \\
+Probe, + ProcessBench train & 0.43 & 0.40 & 25 & 0.45 & 0.33 & 28 & 0.30 & 0.23 & 6 & 0.39 & 0.28 & 23 \\
+Surprisal (mean NLL) & 0.12 & 0.17 & 1 & 0.16 & 0.13 & 3 & 0.16 & 0.16 & 3 & 0.15 & 0.18 & 8 \\
+Length + position & 0.33 & 0.34 & 22 & 0.33 & 0.26 & 31 & 0.33 & 0.26 & 23 & 0.33 & 0.29 & 17 \\
+Qwen2.5-7B judge & 0.41 & 0.39 & 33 & 0.41 & 0.31 & 22 & 0.41 & 0.31 & 43 & 0.41 & 0.33 & 47 \\
+Qwen2.5-14B judge, CoT & 0.55 & 0.49 & 68 & 0.55 & 0.39 & 62 & 0.55 & 0.38 & 54 & 0.55 & 0.40 & 58 \\
+Gemma-3-12B judge, CoT & 0.63 & 0.56 & 62 & 0.63 & 0.47 & 59 & 0.63 & 0.45 & 63 & 0.63 & 0.46 & 59 \\
+Gemma-3-12B critic & 0.58 & 0.52 & -- & 0.58 & 0.41 & -- & 0.58 & 0.41 & -- & 0.58 & 0.42 & -- \\
+\bottomrule
+\end{tabular}
+\caption{ProcessBench as a verification pipeline (501 erroneous solutions disjoint from FaithformBench, 354 correct solutions of FaithformBench test problems). F1: ProcessBench first-error F1 of the detector alone and combined with the prover (a paragraph is flagged if the detector rejects it or its formalization is refuted); thresholds cross-fitted over solutions. R@5: silent repairs (erroneous paragraph, proved) caught when refusing 5\% of faithful successes (correct paragraph, proved). Text-only detectors do not depend on the autoformalizer except through the prover.}
+\label{tab:pipeline}
+\end{table*}

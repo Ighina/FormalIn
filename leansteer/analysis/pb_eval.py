@@ -235,6 +235,16 @@ def run_eval(cfg: dict, models) -> dict:
         V = np.array([verdicts.get(f"{m}|{u}", "AF_Fail") for u in te.uid])
         refuted = V == "Refuted"
         r["verdicts"] = {f"{'true' if t else 'false'}_{k}": float(np.mean(V[y == t] == k)) for t in (1, 0) for k in ("Proved", "Refuted", "Unknown", "TC_Fail", "AF_Fail")}
+        # the paper's gate metric on natural errors: among proved paragraphs, silent repairs (erroneous, proved) caught
+        # when the threshold refuses a share a of faithful successes (correct, proved)
+        prv = V == "Proved"; rep = prv & (y == 0); fai = prv & (y == 1)
+        r["gate"] = {"n_rep": int(rep.sum()), "n_faith": int(fai.sum())}
+        for k, s_ in {**S, **J}.items():
+            g = {"auc": float(roc_auc_score(y[prv], s_[prv])) if rep.sum() and fai.sum() else None}
+            for a_ in (0.02, 0.05, 0.1):
+                th = np.quantile(s_[fai], a_); g[f"r@{a_}"] = float(np.mean(s_[rep] < th))
+            r["gate"][k] = g
+        np.savez(pp.root() / f"scores_{m}.npz", uid=np.asarray(te.uid), **{k.replace("+", "_plus_"): v for k, v in {**S, **J}.items()})
         pipes = {}
         pv = solution_preds(te, refuted); pipes["prover"] = {**f1_of(pv, sols, list(sols))}
         preds = {"prover": pv}
