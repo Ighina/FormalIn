@@ -1,4 +1,4 @@
-\section{Using What the Model Knows}
+\section{Using What the Model Reads}
 \label{sec:gate}
 
 \begin{figure*}[t]
@@ -8,7 +8,7 @@
   \label{fig:gate}
 \end{figure*}
 
-We found no way to make the model act on its knowledge, but a pipeline can. A pipeline that runs an autoformalizer already pays for its forward pass over the prompt, so a probe on that pass adds essentially no cost. We use the \emph{falsity} probe as a gate: before generation, refuse (or route to a human or a stronger system) the steps that look false. It is trained on true vs.\ corrupted steps, so it needs no prover labels. Malformed output is already caught by Lean's type checker; the failure the checker cannot catch is a corrupted step that is formalized and proved, so we measure gates on exactly that.
+We found no way to make the model act on its reading, but a pipeline can. A pipeline that runs an autoformalizer already pays for its forward pass over the prompt, so a probe on that pass adds essentially no cost. We use the \emph{falsity} probe as a gate: before generation, refuse (or route to a human or a stronger system) the steps that look false. It is trained on true vs.\ corrupted steps, so it needs no prover labels. Malformed output is already caught by Lean's type checker; the failure the checker cannot catch is a corrupted step that is formalized and proved, so we measure gates on exactly that.
 
 \paragraph{Protocol.}
 For each autoformalizer we draw 1{,}500 held-out (true, corrupted) pairs from the test problems, formalize both variants afresh with greedy decoding, and label the outputs with our own run of DeepSeek-Prover-V2~\citep{ren2025deepseekproverv2} (two samples for the statement and two for its negation, checked in Lean). This yields 203--293 silent repairs and 624--1{,}015 faithful successes per model. All probes and ModernBERT were trained on the benchmark and are applied unchanged.

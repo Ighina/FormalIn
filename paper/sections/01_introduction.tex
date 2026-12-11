@@ -7,14 +7,14 @@ The most damaging form of this failure is \emph{silent repair}. Given a step tha
 
 This paper asks a question about the autoformalizer's internal state:
 \begin{quote}
-\emph{When an autoformalizer turns a false step into a provable statement, has it failed to notice the error, or has it noticed and translated the intended statement anyway?}
+\emph{When an autoformalizer turns a false step into a provable statement, has it failed to read the error, or has it read the step as false and translated the intended statement anyway?}
 \end{quote}
-The two explanations call for different fixes. A model that does not notice needs to become a better reader. A model that notices but does not act has the information in its activations already, where a pipeline can read it before the model writes anything, at no cost beyond the forward pass it already runs.
+The two explanations call for different fixes. A model that misreads the step needs to become a better reader. A model that reads it correctly but does not act has the information in its activations already, where a pipeline can read it before the model writes anything, at no cost beyond the forward pass it already runs.
 
 We study four open autoformalizers (Goedel-Formalizer-V2-8B, StepFun-Formalizer-7B, Kimina-Autoformalizer-7B and the Herald translator) on FaithformBench-AF, where every reasoning step has a true and a corrupted variant whose formalizations were judged by DeepSeek-Prover-V2. Our findings are:
 
 \begin{enumerate}
-  \item \textbf{The model notices} (\S\ref{sec:knows}). A probe on 64 attention heads, read over the step's tokens in the prompt, separates true from corrupted steps with test AUROC 0.88--0.94. A fine-tuned ModernBERT on the same text reaches 0.58--0.72, and zero-shot size-matched LLM judges 0.66--0.79. The signal depends on the premises, and steps the model goes on to repair are encoded as false as steps it formalizes faithfully.
+  \item \textbf{The model reads the step as false} (\S\ref{sec:knows}). A probe on 64 attention heads, read over the step's tokens in the prompt, separates true from corrupted steps with test AUROC 0.88--0.94. A fine-tuned ModernBERT on the same text reaches 0.58--0.72, and zero-shot size-matched LLM judges 0.66--0.79. The signal depends on the premises, and steps the model goes on to repair are encoded as false as steps it formalizes faithfully.
   \item \textbf{It inherits this from pretraining} (\S\ref{sec:knows}). The same probe on each autoformalizer's backbone, the model it was fine-tuned from, does as well or better. Lean fine-tuning adds the translation behaviour on top of a judgement it neither creates nor improves.
   \item \textbf{We find no sign that it acts on it} (\S\ref{sec:steer}, \S\ref{sec:patch}). None of 106 steering conditions across seven intervention families selectively reduces silent repair. Activation patching shows why: the output is carried by the step's own token states (57--72\% of the output difference restored), whereas restoring the position where falsity becomes decodable restores none of it.
   \item \textbf{A pipeline can} (\S\ref{sec:gate}). As a pre-generation gate on 3{,}000 fresh steps per model, a falsity probe trained without prover labels catches 58--78\% of silent repairs while refusing 5\% of faithful successes. That is more than a sycophancy probe trained on prover labels, and level with or above zero-shot single-answer judges up to 14B.
