@@ -13,7 +13,7 @@ The falsity probe is a learned readout: it needs labelled true and corrupted ste
 The probe configuration was chosen on validation with the test set untouched. However, the sweep came after earlier rounds of analysis on the same benchmark, and the gate metric changed twice after results had been seen: from UFLB to recall at a share of inputs refused, and then to recall at a fixed cost in faithful successes, because the former ties recall to the benchmark's 50\% corruption rate. We report both earlier metrics (Appendices~\ref{app:judges} and~\ref{app:uflb}).
 
 \paragraph{Baselines.}
-ModernBERT was repeated with three training seeds and a longer schedule (its 512-token window truncates 0.02\% of inputs), and the size-matched judges with three prompt wordings (Appendix~\ref{app:judges}); the larger judges were run with one wording. A LoRA-fine-tuned 7B judge outperforms the probe on the benchmark (\S\ref{sec:gate}); we fine-tuned one judge size, with one configuration.
+ModernBERT was repeated with three training seeds and a longer schedule (its 512-token window truncates 0.02\% of inputs), and the size-matched judges with three prompt wordings (Appendix~\ref{app:judges}); the larger judges were run with one wording. Fine-tuned judges were not tested.
 
 \paragraph{Scope of the negative results.}
 We tested additive and projection interventions only. Learned interventions (e.g.\ ReFT~\citep{wu2024reft}) or decoding-time methods might succeed where these fail. Patching does not explain what triggers a repair.

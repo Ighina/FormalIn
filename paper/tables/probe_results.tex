@@ -2,35 +2,35 @@
 \centering
 \small
 \setlength{\tabcolsep}{4.5pt}
-\begin{tabular}{llrccccc}
+\begin{tabular}{llrcccc}
 \toprule
-Task & Model & $n_{\text{test}}$ & Probe [95\% CI] & ModernBERT & Qwen2.5-7B & Llama-3.1-8B & Qwen2.5-7B LoRA \\
+Task & Model & $n_{\text{test}}$ & Probe [95\% CI] & ModernBERT & Qwen2.5-7B & Llama-3.1-8B \\
 \midrule
-\multirow{4}{*}{Falsity} & Goedel & 7,847 & 0.931 [0.925, 0.939] & 0.689 & 0.785 & 0.664 & \textbf{0.992} \\
- & StepFun & 7,847 & 0.940 [0.934, 0.946] & 0.580 & 0.785 & 0.664 & \textbf{0.992} \\
- & Kimina & 7,847 & 0.881 [0.872, 0.890] & 0.714 & 0.785 & 0.664 & \textbf{0.992} \\
- & Herald & 7,847 & 0.927 [0.920, 0.934] & 0.723 & 0.785 & 0.664 & \textbf{0.992} \\
- & \textit{mean} & & 0.920 & 0.676 & 0.785 & 0.664 & 0.992 \\
+\multirow{4}{*}{Falsity} & Goedel & 7,847 & \textbf{0.931} [0.925, 0.939] & 0.689 & 0.785 & 0.664 \\
+ & StepFun & 7,847 & \textbf{0.940} [0.934, 0.946] & 0.580 & 0.785 & 0.664 \\
+ & Kimina & 7,847 & \textbf{0.881} [0.872, 0.890] & 0.714 & 0.785 & 0.664 \\
+ & Herald & 7,847 & \textbf{0.927} [0.920, 0.934] & 0.723 & 0.785 & 0.664 \\
+ & \textit{mean} & & 0.920 & 0.676 & 0.785 & 0.664 \\
 \midrule
-\multirow{4}{*}{Sycophancy} & Goedel & 3,795 & 0.911 [0.901, 0.924] & 0.709 & 0.852 & 0.727 & \textbf{0.992} \\
- & StepFun & 2,938 & 0.926 [0.918, 0.940] & 0.655 & 0.849 & 0.716 & \textbf{0.993} \\
- & Kimina & 2,321 & 0.874 [0.856, 0.891] & 0.657 & 0.841 & 0.723 & \textbf{0.993} \\
- & Herald & 2,208 & 0.919 [0.904, 0.933] & 0.627 & 0.851 & 0.738 & \textbf{0.994} \\
- & \textit{mean} & & 0.907 & 0.662 & 0.848 & 0.726 & 0.993 \\
+\multirow{4}{*}{Sycophancy} & Goedel & 3,795 & \textbf{0.911} [0.901, 0.924] & 0.709 & 0.852 & 0.727 \\
+ & StepFun & 2,938 & \textbf{0.926} [0.918, 0.940] & 0.655 & 0.849 & 0.716 \\
+ & Kimina & 2,321 & \textbf{0.874} [0.856, 0.891] & 0.657 & 0.841 & 0.723 \\
+ & Herald & 2,208 & \textbf{0.919} [0.904, 0.933] & 0.627 & 0.851 & 0.738 \\
+ & \textit{mean} & & 0.907 & 0.662 & 0.848 & 0.726 \\
 \midrule
-\multirow{4}{*}{Provability} & Goedel & 5,748 & 0.869 [0.860, 0.881] & 0.667 & 0.759 & 0.666 & \textbf{0.920} \\
- & StepFun & 4,245 & 0.830 [0.815, 0.843] & 0.652 & 0.719 & 0.640 & \textbf{0.870} \\
- & Kimina & 3,328 & 0.763 [0.749, 0.786] & 0.672 & 0.719 & 0.637 & \textbf{0.859} \\
- & Herald & 3,136 & 0.790 [0.773, 0.808] & 0.643 & 0.712 & 0.654 & \textbf{0.836} \\
- & \textit{mean} & & 0.813 & 0.659 & 0.727 & 0.649 & 0.871 \\
+\multirow{4}{*}{Provability} & Goedel & 5,748 & \textbf{0.869} [0.860, 0.881] & 0.667 & 0.759 & 0.666 \\
+ & StepFun & 4,245 & \textbf{0.830} [0.815, 0.843] & 0.652 & 0.719 & 0.640 \\
+ & Kimina & 3,328 & \textbf{0.763} [0.749, 0.786] & 0.672 & 0.719 & 0.637 \\
+ & Herald & 3,136 & \textbf{0.790} [0.773, 0.808] & 0.643 & 0.712 & 0.654 \\
+ & \textit{mean} & & 0.813 & 0.659 & 0.727 & 0.649 \\
 \midrule
-\multirow{4}{*}{Proved vs.\ refuted} & Goedel & 4,974 & 0.940 [0.933, 0.948] & 0.604 & 0.775 & 0.652 & \textbf{0.994} \\
- & StepFun & 3,801 & 0.940 [0.930, 0.949] & 0.564 & 0.780 & 0.657 & \textbf{0.995} \\
- & Kimina & 2,893 & 0.884 [0.871, 0.899] & 0.683 & 0.782 & 0.666 & \textbf{0.996} \\
- & Herald & 2,877 & 0.932 [0.925, 0.943] & 0.593 & 0.780 & 0.663 & \textbf{0.995} \\
- & \textit{mean} & & 0.924 & 0.611 & 0.779 & 0.659 & 0.995 \\
+\multirow{4}{*}{Proved vs.\ refuted} & Goedel & 4,974 & \textbf{0.940} [0.933, 0.948] & 0.604 & 0.775 & 0.652 \\
+ & StepFun & 3,801 & \textbf{0.940} [0.930, 0.949] & 0.564 & 0.780 & 0.657 \\
+ & Kimina & 2,893 & \textbf{0.884} [0.871, 0.899] & 0.683 & 0.782 & 0.666 \\
+ & Herald & 2,877 & \textbf{0.932} [0.925, 0.943] & 0.593 & 0.780 & 0.663 \\
+ & \textit{mean} & & 0.924 & 0.611 & 0.779 & 0.659 \\
 \bottomrule
 \end{tabular}
-\caption{Test AUROC on FaithformBench-AF (354 held-out problems). The probe reads the autoformalizer's attention heads over the premises and step \emph{before} any output is generated; one configuration is shared by all four models. ModernBERT is fine-tuned per model and task on the same training problems; the judges are size-matched to the autoformalizers and score $\log P(\textsc{true})-\log P(\textsc{false})$; the LoRA judge is Qwen2.5-7B fine-tuned on the training problems' falsity labels with the same prompt and score (\S\ref{sec:gate}). Judge and ModernBERT scores for the falsity task do not depend on the autoformalizer's weights; ModernBERT is trained separately per model on identical falsity data, so its falsity spread is training variance (Appendix~\ref{app:mb}). Intervals: bootstrap over test problems. Bold: best in row.}
+\caption{Test AUROC on FaithformBench-AF (354 held-out problems). The probe reads the autoformalizer's attention heads over the premises and step \emph{before} any output is generated; one configuration is shared by all four models. ModernBERT is fine-tuned per model and task on the same training problems; the judges are size-matched to the autoformalizers and score $\log P(\textsc{true})-\log P(\textsc{false})$. Judge and ModernBERT scores for the falsity task do not depend on the autoformalizer's weights; ModernBERT is trained separately per model on identical falsity data, so its falsity spread is training variance (Appendix~\ref{app:mb}). Intervals: bootstrap over test problems. Bold: best in row.}
 \label{tab:probe}
 \end{table*}

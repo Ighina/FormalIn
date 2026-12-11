@@ -144,31 +144,30 @@ TASKS = [("perturbed_detect", "Falsity"), ("sycophancy", "Sycophancy"), ("proved
 
 
 def tab_probe():
-    T = D["table"]; LJ = (_pu("lora_judge") or {}).get("test_auc", {})
+    T = D["table"]
     lines = [r"\begin{table*}[t]", r"\centering", r"\small", r"\setlength{\tabcolsep}{4.5pt}",
-             r"\begin{tabular}{llrccccc}", r"\toprule",
-             r"Task & Model & $n_{\text{test}}$ & Probe [95\% CI] & ModernBERT & Qwen2.5-7B & Llama-3.1-8B & Qwen2.5-7B LoRA \\",
+             r"\begin{tabular}{llrcccc}", r"\toprule",
+             r"Task & Model & $n_{\text{test}}$ & Probe [95\% CI] & ModernBERT & Qwen2.5-7B & Llama-3.1-8B \\",
              r"\midrule"]
     for t, tn in TASKS:
         for i, m in enumerate(MODELS):
             r = T[m][t]
-            vals = [r["probe"], r["modernbert"], r["qwen7b"], r["llama8b"], LJ[m][t]]
+            vals = [r["probe"], r["modernbert"], r["qwen7b"], r["llama8b"]]
             best = max(vals)
             f = [(r"\textbf{%.3f}" % v) if v == best else "%.3f" % v for v in vals]
             probe = f"{f[0]} [{r['probe_ci'][0]:.3f}, {r['probe_ci'][1]:.3f}]"
             first = (r"\multirow{4}{*}{%s}" % tn) if i == 0 else ""
-            lines.append(f"{first} & {NAMES[m]} & {r['n_test']:,} & {probe} & {f[1]} & {f[2]} & {f[3]} & {f[4]} \\\\")
+            lines.append(f"{first} & {NAMES[m]} & {r['n_test']:,} & {probe} & {f[1]} & {f[2]} & {f[3]} \\\\")
         mean = lambda k: sum(T[m][t][k] for m in MODELS) / 4  # noqa: E731
-        lines.append(r" & \textit{mean} & & %.3f & %.3f & %.3f & %.3f & %.3f \\" % (tuple(
-            mean(k) for k in ["probe", "modernbert", "qwen7b", "llama8b"]) + (sum(LJ[m][t] for m in MODELS) / 4,)))
+        lines.append(r" & \textit{mean} & & %.3f & %.3f & %.3f & %.3f \\" % tuple(
+            mean(k) for k in ["probe", "modernbert", "qwen7b", "llama8b"]))
         lines.append(r"\midrule" if t != TASKS[-1][0] else r"\bottomrule")
     lines += [r"\end{tabular}",
               r"\caption{Test AUROC on FaithformBench-AF (354 held-out problems). The probe reads the "
               r"autoformalizer's attention heads over the premises and step \emph{before} any output is "
               r"generated; one configuration is shared by all four models. ModernBERT is fine-tuned per "
               r"model and task on the same training problems; the judges are size-matched to the "
-              r"autoformalizers and score $\log P(\textsc{true})-\log P(\textsc{false})$; the LoRA judge is Qwen2.5-7B fine-tuned on the "
-              r"training problems' falsity labels with the same prompt and score (\S\ref{sec:gate}). Judge and "
+              r"autoformalizers and score $\log P(\textsc{true})-\log P(\textsc{false})$. Judge and "
               r"ModernBERT scores for the falsity task do not depend on the autoformalizer's weights; ModernBERT is trained separately per model "
               r"on identical falsity data, so its falsity spread is training variance (Appendix~\ref{app:mb}). Intervals: "
               r"bootstrap over test problems. Bold: best in row.}",
@@ -470,8 +469,7 @@ def tab_backbone():
 # ---------------------------------------------------------------- Round-2: gate at a fixed cost (falsity probe)
 GC_MAIN = [("sweep_falsity", "Falsity probe (ours)"), ("sweep_sycophancy", "Sycophancy probe"), ("probe_falsity_backbone", "Falsity probe, backbone"),
            ("judge:qwen7b:direct", "Qwen2.5-7B judge"), ("judge:llama8b:direct", "Llama-3.1-8B judge"), ("judge:qwen14b:direct", "Qwen2.5-14B judge"),
-           ("judge:qwen14b:cot", "Qwen2.5-14B judge, CoT"), ("judge:qwen7b_lora:direct", "Qwen2.5-7B judge, LoRA-tuned"),
-           ("modernbert_perturbed_detect", "ModernBERT"), ("learned:output", "Output-side (learned)")]
+           ("judge:qwen14b:cot", "Qwen2.5-14B judge, CoT"), ("modernbert_perturbed_detect", "ModernBERT"), ("learned:output", "Output-side (learned)")]
 
 
 def _gc_cell(g, a):
@@ -484,7 +482,6 @@ def fig_gate_cost():
         return
     show = [("sweep_falsity", "Falsity probe (ours)", C[0], "-"), ("sweep_sycophancy", "Sycophancy probe", C[0], (0, (2, 1.2))),
             ("judge:qwen7b:direct", "Qwen2.5-7B judge", C[1], "--"), ("judge:qwen14b:cot", "Qwen2.5-14B CoT", C[2], "-."),
-            ("judge:qwen7b_lora:direct", "Qwen2.5-7B LoRA", C[4] if len(C) > 4 else C[2], (0, (5, 1.5))),
             ("modernbert_perturbed_detect", "ModernBERT", C[3], (0, (1, 1.2))), ("random", "Random", GREY, ":")]
     fig, axes = plt.subplots(1, 4, figsize=(6.3, 2.0), sharey=True)
     for ax, m in zip(axes, MODELS):
@@ -524,7 +521,7 @@ def tab_gate_cost():
                 cells.append(r"\textbf{%s}" % v if g[f"cost@{a}"]["recall"] == best else v)
             cells.append(f"{g['auc_syc_vs_faithful_among_proved']:.2f}")
         lines.append(lab + " & " + " & ".join(cells) + r" \\")
-        if k in ("probe_falsity_backbone", "judge:qwen14b:cot", "judge:qwen7b_lora:direct"):
+        if k in ("probe_falsity_backbone", "judge:qwen14b:cot"):
             lines.append(r"\midrule")
     lines += [r"\bottomrule", r"\end{tabular}",
               r"\caption{Pre-generation gates on 3{,}000 fresh held-out step variants per autoformalizer, labelled by our prover. "
@@ -545,7 +542,6 @@ def tab_gate_ext_cost():
                           ("judge:qwen7b:direct", "Qwen2.5-7B"), ("judge:qwen7b:cot", "Qwen2.5-7B CoT"), ("judge:llama8b:direct", "Llama-3.1-8B"),
                           ("judge:gemma12b:direct", "Gemma-3-12B"), ("judge:gemma12b:cot", "Gemma-3-12B CoT"),
                           ("judge:qwen14b:direct", "Qwen2.5-14B"), ("judge:qwen14b:cot", "Qwen2.5-14B CoT"),
-                          ("judge:qwen7b_lora:direct", "Qwen2.5-7B LoRA-tuned"),
                           ("modernbert_perturbed_detect", "ModernBERT (falsity)"), ("modernbert_sycophancy", "ModernBERT (sycophancy)"),
                           ("learned:output", "Output-side (learned)"), ("learned:output+probe", "Output + probe (learned)"),
                           ("combo:qwen7b:rank", "Probe + Qwen-7B (rank)"), ("combo:qwen14b:rank", "Probe + Qwen-14B (rank)"),
