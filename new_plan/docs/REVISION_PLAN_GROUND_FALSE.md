@@ -127,6 +127,47 @@ reported, so that a category that is rare in reality cannot dominate.
    we already run (each direction derivable or not): weaker, stronger, incomparable, equivalent. This matches Ground
    False's labels and lets results be broken down the same way.
 
+### 3.4 First measurements (2026-12-11) and what they change
+
+Checkers trained on the current synthetic edits score 0.65 AUROC on ProofNet-Verified's real errors (probe; judge
+0.62, surprisal 0.51), against about 0.98 on held-out synthetic edits. The validation half of ProofNet-Verified
+(problems split by hash; the test half is untouched, `evalsets/ground_false_split.json`) shows why:
+
+| | real errors (130, validation half) | our unfaithful edits (11,968) |
+|---|---|---|
+| tokens changed, median (IQR) | 14 (5–22) | 1 (1–3) |
+| share of the statement changed | 22% | 4% |
+| separate changed places | 3 | 1 |
+| where | both hypotheses and conclusion 48%, hypotheses only 30%, conclusion only 22% | conclusion 84% |
+| mathematics | textbook algebra, topology, analysis, linear algebra | contest arithmetic and inequalities |
+
+The real errors are not number or symbol swaps. Typical ones: the wrong algebraic structure (`Group` for
+`CommGroup`, an `instance … : CommRing R` in place of a commutativity statement); a missing typeclass premise
+(`[Nonempty I]`, `[T2Space α]`); quantifier or implication scope (`∃ v, (A → B)` for `(∃ v, A) → B`); global for
+restricted quantification (`∀ x` for `∀ x ∈ Ω`, `Continuous` for `ContinuousOn`); Mathlib near-synonyms (`⊂` for
+`⊆`, `IsOpen` statements for `IsInducing`, `∃!` with an extra property); a specialised field (`ℂ` for `RCLike F`);
+missing side conditions (`0 < n`). Correct and wrong versions also differ by harmless rewording, so the faithful side
+must contain such rewordings too.
+
+**Consequences.**
+1. *Base data must include abstract mathematics*, not only contest problems. Candidates: Mathlib theorems with
+   their docstrings (true by construction, proofs available), Herald's Mathlib NL–Lean pairs, textbook sets other
+   than ProofNet (disjointness filter applies).
+2. *New generator families, shaped on the list above*: structure and typeclass changes (weaken/strengthen
+   `Group`/`CommGroup`, `Ring`/`Field`, drop `Nonempty`, `T2Space`, `FiniteDimensional`, specialise `RCLike` to `ℂ`
+   or `ℝ`); quantifier and implication scope moves; restricted ↔ global quantification (`∀ x ∈ s`, `…On`
+   predicates); Mathlib near-synonyms (`⊂`/`⊆`, `Icc`/`Ioo`, `Finset.range`/`Icc`, `∃`/`∃!`, `closure`/`interior`,
+   `Prime` on `ℤ` vs `Nat.Prime`); side-condition drops; extra conjunct. Several edits per statement, combined with
+   certified-equivalent rewording, to match the real size and spread.
+3. *Model-made errors*: sample formalizations of the same informal statement from weaker autoformalizers (and
+   Claude asked for a named mistake type), and keep those that are provably not equivalent to the reference. These
+   are errors as they actually arise.
+4. *Labels for abstract statements*: truth-value certificates are hard outside arithmetic. Label an edit unfaithful
+   when the prover cannot derive it from the original or the original from it, after equivalence attempts in both
+   directions; measure the residual noise on an audited sample (Ground False protocol), as for the training base.
+5. *Target statistics*: the generated unfaithful set should match the real median edit size, number of places and
+   hypothesis/conclusion split before any model is retrained; checked on the validation half only.
+
 ### 3.3 Keep the controls that worked
 
 - Equivalent rewrites (certified) as faithful-but-edited controls, in every category.
